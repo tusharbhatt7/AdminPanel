@@ -9,6 +9,7 @@ export default function Login() {
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [errorCode, setErrorCode] = useState(null);
     const [mode, setMode] = useState('signin');  // 'signin' | 'reset'
     const navigate = useNavigate();
 
@@ -17,6 +18,7 @@ export default function Login() {
     const handleLogin = async (e) => {
         e.preventDefault();
         setError(null);
+        setErrorCode(null);
         setLoading(true);
         try {
             await login(email, password);
@@ -26,6 +28,7 @@ export default function Login() {
             // One message for a wrong email and a wrong password alike, so the
             // form cannot be used to discover which addresses are registered.
             setError(err.message);
+            setErrorCode(err.firebaseCode ?? null);
             setPassword('');
         } finally {
             setLoading(false);
@@ -73,7 +76,12 @@ export default function Login() {
                     {error && (
                         <div className="flex items-start gap-2 px-3 py-2.5 mb-4 text-[13px] border rounded-lg bg-danger-soft border-danger/30 text-fg-2">
                             <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-danger" />
-                            <span>{error}</span>
+                            <span>
+                                {error}
+                                {errorCode && mode === 'signin' && (
+                                    <span className="block mt-1 font-mono text-[11px] text-fg-3">{errorCode}</span>
+                                )}
+                            </span>
                         </div>
                     )}
 

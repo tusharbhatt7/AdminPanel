@@ -74,9 +74,12 @@ export const fetchProfile = async (uid) => {
 };
 
 export class AuthError extends Error {
-    constructor(code, message) {
+    constructor(code, message, firebaseCode = null) {
         super(message);
         this.code = code;
+        // The raw Firebase code, shown small under the message so a failed
+        // sign-in can be diagnosed without database access.
+        this.firebaseCode = firebaseCode;
     }
 }
 
@@ -138,11 +141,11 @@ export const login = async (rawEmail, password) => {
         });
         if (isCredentialError) {
             // Deliberately coarse: never echo which half was wrong.
-            throw new AuthError('invalid-credentials', 'Email or password is incorrect.');
+            throw new AuthError('invalid-credentials', 'Email or password is incorrect.', code);
         }
         console.warn('[auth] sign-in failed:', code, error?.message);
         throw new AuthError(code, SIGN_IN_ERROR_MESSAGES[code]
-            ?? `Sign-in failed (${code}). Please try again or contact a superuser.`);
+            ?? 'Sign-in failed. Please try again or contact a superuser.', code);
     }
 
     const profile = await fetchProfile(credential.user.uid);
