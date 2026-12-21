@@ -80,6 +80,33 @@ export class AuthError extends Error {
     }
 }
 
+// Firebase codes that really mean "wrong email or password". With email
+// enumeration protection on, all of these arrive as auth/invalid-credential.
+const CREDENTIAL_ERRORS = new Set([
+    'auth/invalid-credential',
+    'auth/wrong-password',
+    'auth/user-not-found',
+    'auth/invalid-login-credentials',
+]);
+
+// Everything else used to be reported as "password incorrect" too, which is
+// why a correct password (even straight after a reset) appeared to be wrong.
+const SIGN_IN_ERROR_MESSAGES = {
+    'auth/too-many-requests':
+        'Sign-in for this account is temporarily blocked by Firebase after too many attempts. '
+        + 'Wait 15–30 minutes and try again with the correct password, or reset the password.',
+    'auth/user-disabled':
+        'This account is disabled in Firebase Authentication. A superuser must re-enable it in the Firebase console.',
+    'auth/network-request-failed':
+        'Could not reach the sign-in server. Check your internet connection and try again.',
+    'auth/operation-not-allowed':
+        'Email/password sign-in is turned off for this Firebase project.',
+    'auth/invalid-api-key': 'The panel is misconfigured (invalid Firebase API key).',
+    'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'The panel is misconfigured (invalid Firebase API key).',
+    'auth/unauthorized-domain': 'This site is not an authorised domain for the Firebase project.',
+    'auth/internal-error': 'Firebase returned an internal error. Please try again.',
+};
+
 export const login = async (rawEmail, password) => {
     const email = normaliseEmail(rawEmail);
 
@@ -96,17 +123,26 @@ export const login = async (rawEmail, password) => {
     try {
         credential = await signInWithEmailAndPassword(auth, email, password);
     } catch (error) {
-        const rec = noteFailure(email);
+        const code = error?.code || 'unknown';
+        const isCredentialError = CREDENTIAL_ERRORS.has(code);
+        // Only a genuinely wrong email/password counts toward the local lockout;
+        // a throttle, a network drop or a config fault is not the user's guess.
+        const rec = isCredentialError ? noteFailure(email) : null;
         await recordAudit({
             actor: { uid: null, email, role: null },
             action: AUDIT_ACTIONS.LOGIN_FAILED,
             targetType: 'account',
             targetLabel: email,
             status: 'failure',
-            // Deliberately coarse: never echo which half was wrong.
-            metadata: { reason: error.code || 'unknown', attempt: rec.count },
+            metadata: { reason: code, attempt: rec?.count ?? null },
         });
-        throw new AuthError('invalid-credentials', 'Email or password is incorrect.');
+        if (isCredentialError) {
+            // Deliberately coarse: never echo which half was wrong.
+            throw new AuthError('invalid-credentials', 'Email or password is incorrect.');
+        }
+        console.warn('[auth] sign-in failed:', code, error?.message);
+        throw new AuthError(code, SIGN_IN_ERROR_MESSAGES[code]
+            ?? `Sign-in failed (${code}). Please try again or contact a superuser.`);
     }
 
     const profile = await fetchProfile(credential.user.uid);
@@ -165,6 +201,8 @@ export const requestPasswordReset = async (rawEmail, actor = null) => {
     } catch (error) {
         if (error.code !== 'auth/user-not-found') throw error;
     }
+    // A fresh password should not walk straight into a stale local lockout.
+    clearFailures(email);
     await recordAudit({
         actor: actor ?? { uid: null, email, role: null },
         action: AUDIT_ACTIONS.PASSWORD_RESET_SENT,
