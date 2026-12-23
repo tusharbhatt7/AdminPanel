@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { formatRupees } from '../lib/wallet';
+import { useLiveDriver } from '../lib/useLiveDriver';
+import RideAccessControl from './RideAccessControl';
 import { X, Save, User, Mail, Phone, Car, CircleDot, Image as ImageIcon, FileText, ShieldCheck, Clock, CheckCircle2, AlertCircle, Calendar, CreditCard, Activity, Award } from 'lucide-react';
 
 export default function DriverDetailDrawer({ isOpen, onClose, driver, onSave, isSaving , canEdit = true }) {
@@ -9,6 +11,9 @@ export default function DriverDetailDrawer({ isOpen, onClose, driver, onSave, is
     const [isVisible, setIsVisible] = useState(false);
     const [shouldRender, setShouldRender] = useState(false);
     const [lightboxImg, setLightboxImg] = useState(null);
+    // The drawer's own driver is whatever the list loaded; ride access must show
+    // the value now, since the Low Balance screen can change it too.
+    const { driver: liveDriver } = useLiveDriver(isOpen ? driver?.id : null);
 
     useEffect(() => {
         if (isOpen) {
@@ -404,6 +409,10 @@ export default function DriverDetailDrawer({ isOpen, onClose, driver, onSave, is
                                             Balances are written by the payment functions. To correct one, use Adjust balance on the wallet screen —
                                             it records a ledger entry alongside the change.
                                         </p>
+                                        <div className="pt-4 mt-4 border-t border-line">
+                                            <p className="field-label">Ride access when the balance is low</p>
+                                            <RideAccessControl driver={liveDriver} />
+                                        </div>
                                     </div>
                                 </div>
                             )}

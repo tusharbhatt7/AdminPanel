@@ -4,19 +4,6 @@ import EmptyModule from '../../components/EmptyModule';
 // Each of these is a real screen in the design whose Firestore collection has
 // never been created. They state what is missing rather than rendering zeroes.
 
-export const Complaints = () => (
-    <EmptyModule
-        title="Complaints"
-        collection="complaints"
-        description="Rider and driver complaints would be triaged here — assigned, chased and resolved."
-        needs={[
-            'A complaints collection written by the rider and driver apps',
-            'Fields: raisedBy, againstId, rideId, type, issue, status, createdAt',
-            'Security rules allowing an admin to read all and update status',
-        ]}
-    />
-);
-
 export const Promotions = () => (
     <EmptyModule
         title="Promotions"

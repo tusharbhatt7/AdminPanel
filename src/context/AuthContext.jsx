@@ -54,9 +54,13 @@ export function AuthProvider({ children }) {
 
     const refreshProfile = useCallback(() => setProfileResolved(false), []);
 
+    const role = profile?.role ?? null;
+    const active = !!profile && profile.isActive !== false;
+    // Stable until the role itself changes, so listeners that depend on it are
+    // not torn down every time the profile document is touched.
+    const can = useCallback((permission) => (active ? roleCan(role, permission) : false), [active, role]);
+
     const value = useMemo(() => {
-        const role = profile?.role ?? null;
-        const active = !!profile && profile.isActive !== false;
         return {
             user,
             profile,
@@ -66,11 +70,11 @@ export function AuthProvider({ children }) {
             hasAccess: !!user && active,
             loading: !authResolved || (!!user && !profileResolved),
             permissions: active ? permissionsFor(role) : [],
-            can: (permission) => (active ? roleCan(role, permission) : false),
+            can,
             actor: user ? { uid: user.uid, email: user.email, role } : null,
             refreshProfile,
         };
-    }, [user, profile, authResolved, profileResolved, refreshProfile]);
+    }, [user, profile, role, active, can, authResolved, profileResolved, refreshProfile]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

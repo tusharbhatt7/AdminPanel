@@ -401,11 +401,18 @@ service cloud.firestore {
     match /drivers/{driverId} {
       allow read: if isAuthenticated();
 
-      allow create: if isAuthenticated() && request.auth.uid == driverId;
+      // walletRideAccess decides whether a low-balance driver still gets rides,
+      // so a driver must not be able to set it at sign-up or afterwards.
+      allow create: if isAuthenticated() && request.auth.uid == driverId
+        && !('walletRideAccess' in request.resource.data);
 
       allow update: if isAdmin() || (
         isAuthenticated() && (
-          request.auth.uid == driverId
+          (
+            request.auth.uid == driverId
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                 .hasAny(['walletRideAccess'])
+          )
           || request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly([
               'walletBalance',
@@ -442,6 +449,94 @@ service cloud.firestore {
         || driverCanResubmitCancelRequest();
 
       allow delete: if isAdmin();
+    }
+
+    // ── SAFETY & SUPPORT (apps → admin panel) ─────────────────────────────────
+
+    // Fields only the team may write. An app that sends them empty on create is
+    // tolerated; one that sends a value is not.
+    function teamFieldBlank(field) {
+      return request.resource.data.get(field, null) in [null, ''];
+    }
+
+    function reporterCreates(status) {
+      let data = request.resource.data;
+      return isAuthenticated()
+        && data.userId == request.auth.uid
+        && data.status == status
+        && data.role in ['customer', 'driver'];
+    }
+
+    // open → in_progress → resolved | closed. Leaving the status alone is also
+    // allowed, so a note or reply can be edited at any stage.
+    function validCaseStep() {
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+      return to == from
+        || (from == 'open' && to == 'in_progress')
+        || (from == 'in_progress' && to in ['resolved', 'closed']);
+    }
+
+    match /sos_alerts/{alertId} {
+      // The person who raised it reads it too: their app has to see the status
+      // change to know when to stop updating.
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+
+      allow create: if reporterCreates('active') && teamFieldBlank('adminNote');
+
+      allow update: if
+        // The app: live position while active, then "I'm safe".
+        (isAuthenticated()
+          && resource.data.userId == request.auth.uid
+          && resource.data.status == 'active'
+          && request.resource.data.status in ['active', 'resolved_by_user']
+          && !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['userId', 'role', 'adminNote']))
+        ||
+        // A recording can finish uploading after the alert has closed. Losing
+        // it would lose evidence, so that one field stays open to the owner.
+        (isAuthenticated()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['recordings', 'updatedAt']))
+        ||
+        // The team: resolve an active alert, and nothing else.
+        (isAdmin()
+          && resource.data.status == 'active'
+          && request.resource.data.status == 'resolved'
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'resolvedBy', 'resolvedAt', 'adminNote']));
+
+      allow delete: if false;
+    }
+
+    match /accident_reports/{reportId} {
+      // Not readable by the reporter: adminNote is internal, and rules cannot
+      // hide one field of a document.
+      allow read: if isAdmin();
+      allow create: if reporterCreates('open') && teamFieldBlank('adminNote');
+      allow update: if isAdmin()
+        && validCaseStep()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'adminNote']);
+      allow delete: if false;
+    }
+
+    match /complaints/{complaintId} {
+      // The apps list a person's own complaints with status and reply.
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if reporterCreates('open') && teamFieldBlank('adminReply');
+      allow update: if isAdmin()
+        && validCaseStep()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'adminReply', 'repliedAt', 'repliedBy']);
+      allow delete: if false;
+    }
+
+    // Written by onDriverWalletChanged only; the Admin SDK bypasses rules.
+    match /wallet_alerts/{driverId} {
+      allow read: if isAdmin() || isOwner(driverId);
+      allow write: if false;
     }
 
     // ── RIDE QR REQUESTS ─────────────────────────────────────────────────────

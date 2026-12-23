@@ -6,9 +6,16 @@ import { listenToPendingDrivers } from '../services/driverService';
 import { listenToWorklist } from '../services/worklistService';
 import CommandPalette from './CommandPalette';
 import { useAuth } from '../lib/useAuth';
+import { SosProvider } from '../context/SosContext';
+import { useSos } from '../context/sosContextObject';
 
 export default function Layout() {
+    return <SosProvider><Shell /></SosProvider>;
+}
+
+function Shell() {
     const { user: currentUser, profile, role, can, actor } = useAuth();
+    const { alerts: sosAlerts } = useSos();
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [pendingDrivers, setPendingDrivers] = useState([]);
     const [period, setPeriod] = useState(30);
@@ -19,7 +26,7 @@ export default function Layout() {
 
     // Each counter arrives on its own, so the patch is merged rather than
     // replaced — otherwise the last listener to fire would wipe the others.
-    useEffect(() => listenToWorklist((patch) => setWorklist((prev) => ({ ...prev, ...patch }))), []);
+    useEffect(() => listenToWorklist((patch) => setWorklist((prev) => ({ ...prev, ...patch })), can), [can]);
 
     return (
         <div className="relative flex h-screen overflow-hidden bg-canvas">
@@ -31,7 +38,7 @@ export default function Layout() {
                 />
             )}
 
-            <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} currentUser={currentUser} profile={profile} role={role} can={can} actor={actor} worklist={worklist} />
+            <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} currentUser={currentUser} profile={profile} role={role} can={can} actor={actor} worklist={{ ...worklist, activeSos: sosAlerts.length }} />
 
             <div className="flex flex-col flex-1 w-full overflow-hidden">
                 <TopNav

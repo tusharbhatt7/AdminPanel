@@ -29,6 +29,13 @@ const PAGES = [
     { path: '/wallets?tab=review', name: 'Wallets · Needs review', icon: RouteIcon, permission: PERMISSIONS.WALLETS_READ },
     { path: '/reviews', name: 'Reviews', icon: RouteIcon },
     { path: '/analytics', name: 'Analytics', icon: RouteIcon },
+    { path: '/safety', name: 'SOS Alerts', icon: RouteIcon, permission: PERMISSIONS.SAFETY_MANAGE },
+    { path: '/accidents', name: 'Accident Reports', icon: RouteIcon, permission: PERMISSIONS.SAFETY_MANAGE },
+    { path: '/cancel-requests', name: 'Driver Cancel Requests', icon: RouteIcon, permission: PERMISSIONS.SAFETY_MANAGE },
+    { path: '/complaints', name: 'Complaints', icon: RouteIcon, permission: PERMISSIONS.COMPLAINTS_MANAGE },
+    { path: '/low-balance', name: 'Low Balance Drivers', icon: RouteIcon, permission: PERMISSIONS.WALLETS_WRITE },
+    { path: '/settings', name: 'Settings · Commission and wallet', icon: RouteIcon, permission: PERMISSIONS.SETTINGS_MANAGE },
+    { path: '/settings?tab=support', name: 'Settings · Support contacts', icon: RouteIcon, permission: PERMISSIONS.SETTINGS_MANAGE },
     { path: '/users', name: 'Users & Roles', icon: User, permission: PERMISSIONS.USERS_READ },
     { path: '/audit', name: 'Audit Log', icon: RouteIcon, permission: PERMISSIONS.AUDIT_READ },
 ];
