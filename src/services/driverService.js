@@ -179,6 +179,9 @@ const WALLET_OWNED_FIELDS = [
     'totalCommissionPaid',
     'totalTrips',
     'recentTransactions',
+    // Set only through setRideAccess(). Written back from a stale profile form
+    // it would silently undo a block or allow set in the meantime.
+    'walletRideAccess',
 ];
 
 export const updateDriverDetails = async (driverId, updatedData) => {

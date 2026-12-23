@@ -2,6 +2,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { ACTIVE_STATUSES } from '../lib/rideStatus';
 import { CREDIT_SETTLED } from '../lib/wallet';
+import { PERMISSIONS } from '../lib/roles';
 
 /**
  * The counts that turn the sidebar from a menu into a worklist.
@@ -35,7 +36,7 @@ const safe = (label, build, onCount) => {
  * Subscribe to every badge at once. `onChange` receives a partial patch each
  * time one of them moves; the caller merges.
  */
-export const listenToWorklist = (onChange) => {
+export const listenToWorklist = (onChange, can = () => false) => {
     const unsubs = [
         safe('activeRides',
             () => query(collection(db, 'ride_requests'), where('status', 'in', ACTIVE_STATUSES)),
@@ -58,6 +59,24 @@ export const listenToWorklist = (onChange) => {
             () => query(collection(db, 'ride_cancel_requests'), where('status', '==', 'pending')),
             (n) => onChange({ cancelRequests: n })),
     ];
+
+    // Admin-only collections. Subscribing without the permission would only
+    // produce a permission-denied error on every page load.
+    if (can(PERMISSIONS.SAFETY_MANAGE)) {
+        unsubs.push(safe('openAccidents',
+            () => query(collection(db, 'accident_reports'), where('status', '==', 'open')),
+            (n) => onChange({ openAccidents: n })));
+    }
+    if (can(PERMISSIONS.COMPLAINTS_MANAGE)) {
+        unsubs.push(safe('openComplaints',
+            () => query(collection(db, 'complaints'), where('status', '==', 'open')),
+            (n) => onChange({ openComplaints: n })));
+    }
+    if (can(PERMISSIONS.WALLETS_WRITE)) {
+        unsubs.push(safe('lowBalanceDrivers',
+            () => query(collection(db, 'wallet_alerts'), where('status', '==', 'low')),
+            (n) => onChange({ lowBalanceDrivers: n })));
+    }
 
     return () => unsubs.forEach((u) => u());
 };

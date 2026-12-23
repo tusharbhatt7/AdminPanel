@@ -38,6 +38,15 @@ export const AUDIT_ACTIONS = {
     WALLET_ADJUSTED: 'wallet.adjusted',
     WITHDRAWAL_APPROVED: 'withdrawal.approved',
     WITHDRAWAL_REJECTED: 'withdrawal.rejected',
+    SOS_RESOLVED: 'sos.resolved',
+    ACCIDENT_UPDATED: 'accident.updated',
+    COMPLAINT_UPDATED: 'complaint.updated',
+    COMPLAINT_REPLIED: 'complaint.replied',
+    CANCEL_REQUEST_APPROVED: 'cancel_request.approved',
+    CANCEL_REQUEST_REJECTED: 'cancel_request.rejected',
+    RIDE_ACCESS_CHANGED: 'driver.ride_access_changed',
+    FINANCIAL_SETTINGS_SAVED: 'settings.financial_saved',
+    SUPPORT_CONTACTS_SAVED: 'settings.support_saved',
 };
 
 export const ACTION_LABELS = {
@@ -59,6 +68,15 @@ export const ACTION_LABELS = {
     [AUDIT_ACTIONS.WALLET_ADJUSTED]: 'Wallet adjusted',
     [AUDIT_ACTIONS.WITHDRAWAL_APPROVED]: 'Withdrawal approved',
     [AUDIT_ACTIONS.WITHDRAWAL_REJECTED]: 'Withdrawal rejected',
+    [AUDIT_ACTIONS.SOS_RESOLVED]: 'SOS alert resolved',
+    [AUDIT_ACTIONS.ACCIDENT_UPDATED]: 'Accident report updated',
+    [AUDIT_ACTIONS.COMPLAINT_UPDATED]: 'Complaint status changed',
+    [AUDIT_ACTIONS.COMPLAINT_REPLIED]: 'Complaint replied to',
+    [AUDIT_ACTIONS.CANCEL_REQUEST_APPROVED]: 'Cancel request approved',
+    [AUDIT_ACTIONS.CANCEL_REQUEST_REJECTED]: 'Cancel request rejected',
+    [AUDIT_ACTIONS.RIDE_ACCESS_CHANGED]: 'Driver ride access changed',
+    [AUDIT_ACTIONS.FINANCIAL_SETTINGS_SAVED]: 'Commission and wallet settings saved',
+    [AUDIT_ACTIONS.SUPPORT_CONTACTS_SAVED]: 'Support contacts saved',
 };
 
 const PAGE_SIZE = 50;

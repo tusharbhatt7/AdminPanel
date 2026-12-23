@@ -20,13 +20,17 @@ import ActiveRides from './pages/ActiveRides';
 import Reviews from './pages/Reviews';
 import UserManagement from './pages/UserManagement';
 import AuditLogs from './pages/AuditLogs';
-import { Complaints, Promotions, Fleet, Zones, Notifications } from './pages/modules';
+import { Promotions, Fleet, Zones, Notifications } from './pages/modules';
 import DriverManagement from './pages/DriverManagement';
 import CustomerManagement from './pages/CustomerManagement';
 import SafetyCompliance from './pages/SafetyCompliance';
 import BusinessAnalytics from './pages/BusinessAnalytics';
 import Advertisements from './pages/Advertisements';
 import Settings from './pages/Settings';
+import Complaints from './pages/Complaints';
+import AccidentReports from './pages/AccidentReports';
+import CancelRequests from './pages/CancelRequests';
+import LowBalance from './pages/LowBalance';
 
 const Spinner = () => (
   <div className="flex items-center justify-center min-h-screen bg-canvas">
@@ -99,16 +103,31 @@ function App() {
             <Route path="wallets" element={
               <RequirePermission permission={PERMISSIONS.WALLETS_READ}><DriverWallets /></RequirePermission>
             } />
-            <Route path="complaints" element={<Complaints />} />
+            <Route path="complaints" element={
+              <RequirePermission permission={PERMISSIONS.COMPLAINTS_MANAGE}><Complaints /></RequirePermission>
+            } />
             <Route path="reviews" element={<Reviews />} />
             <Route path="promotions" element={<Promotions />} />
             <Route path="advertisements" element={<Advertisements />} />
             <Route path="fleet" element={<Fleet />} />
             <Route path="zones" element={<Zones />} />
             <Route path="notifications" element={<Notifications />} />
-            <Route path="safety" element={<SafetyCompliance />} />
+            <Route path="safety" element={
+              <RequirePermission permission={PERMISSIONS.SAFETY_MANAGE}><SafetyCompliance /></RequirePermission>
+            } />
+            <Route path="accidents" element={
+              <RequirePermission permission={PERMISSIONS.SAFETY_MANAGE}><AccidentReports /></RequirePermission>
+            } />
+            <Route path="cancel-requests" element={
+              <RequirePermission permission={PERMISSIONS.SAFETY_MANAGE}><CancelRequests /></RequirePermission>
+            } />
+            <Route path="low-balance" element={
+              <RequirePermission permission={PERMISSIONS.WALLETS_WRITE}><LowBalance /></RequirePermission>
+            } />
             <Route path="analytics" element={<BusinessAnalytics />} />
-            <Route path="settings" element={<Settings />} />
+            <Route path="settings" element={
+              <RequirePermission permission={PERMISSIONS.SETTINGS_MANAGE}><Settings /></RequirePermission>
+            } />
 
             {/* Administration */}
             <Route path="users" element={

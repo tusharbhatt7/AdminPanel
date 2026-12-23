@@ -1,9 +1,9 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
+import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getDatabase } from "firebase/database";
-import { getFunctions } from "firebase/functions";
+import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 
 // Exported so admin user-creation can spin up a short-lived secondary app
 // instance — creating a user on the primary app would sign the admin out.
@@ -43,3 +43,12 @@ export const rtdb = isConfigValid ? getDatabase(app, RTDB_URL) : null;
 // "functions/not-found", so the region has to be named here.
 export const FUNCTIONS_REGION = 'asia-south1';
 export const functions = isConfigValid ? getFunctions(app, FUNCTIONS_REGION) : null;
+
+// Local testing against the Firebase emulators, so writes and rules can be
+// exercised without touching production. DEV is false in a build, which removes
+// this block from anything that ships.
+if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true' && isConfigValid) {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    connectFunctionsEmulator(functions, '127.0.0.1', 5001);
+}

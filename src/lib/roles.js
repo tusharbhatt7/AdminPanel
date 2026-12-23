@@ -45,6 +45,12 @@ export const PERMISSIONS = {
     REVIEWS_READ: 'reviews.read',
     ADS_READ: 'ads.read',
     ADS_WRITE: 'ads.write',
+    // Safety and support hold home locations, voice recordings and phone
+    // numbers. The rules let only admins read them, so these are not part of
+    // the regular user's read set.
+    SAFETY_MANAGE: 'safety.manage',
+    COMPLAINTS_MANAGE: 'complaints.manage',
+    SETTINGS_MANAGE: 'settings.manage',
     // administration
     USERS_READ: 'users.read',
     USERS_WRITE: 'users.write',
@@ -59,7 +65,10 @@ const OPERATIONAL_READ = [
     P.PAYMENTS_READ, P.WALLETS_READ, P.REVIEWS_READ, P.ADS_READ,
 ];
 
-const OPERATIONAL_WRITE = [P.DRIVERS_WRITE, P.CUSTOMERS_WRITE, P.ADS_WRITE, P.WALLETS_WRITE];
+const OPERATIONAL_WRITE = [
+    P.DRIVERS_WRITE, P.CUSTOMERS_WRITE, P.ADS_WRITE, P.WALLETS_WRITE,
+    P.SAFETY_MANAGE, P.COMPLAINTS_MANAGE, P.SETTINGS_MANAGE,
+];
 
 export const ROLE_PERMISSIONS = {
     [ROLES.SUPERADMIN]: [

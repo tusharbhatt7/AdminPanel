@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import {
     LayoutDashboard, Route as RouteIcon, Car, Users, CreditCard, MessageSquareWarning,
     Star, BarChart3, TicketPercent, MonitorPlay, Truck, MapPin, Bell, Settings, LogOut, X,
-    UserCog, ScrollText, Radio, Wallet,
+    UserCog, ScrollText, Radio, Wallet, Siren, CarFront, Ban, BatteryLow,
 } from 'lucide-react';
 import { logout } from '../services/authService';
 import { PERMISSIONS, ROLE_LABELS } from '../lib/roles';
@@ -13,7 +13,7 @@ import { PERMISSIONS, ROLE_LABELS } from '../lib/roles';
 // to navigate. `badge` names a worklist counter; a group only renders if the
 // role can see something inside it.
 //
-// The five unbuilt modules sit in their own group at the bottom rather than
+// The four unbuilt modules sit in their own group at the bottom rather than
 // among the working screens. They are real placeholders for collections that
 // have never been created, and interleaving them taught people that half the
 // navigation does nothing.
@@ -30,10 +30,20 @@ const NAV_GROUPS = [
         ],
     },
     {
+        title: 'Safety & Support',
+        items: [
+            { path: '/safety', name: 'SOS Alerts', icon: Siren, permission: PERMISSIONS.SAFETY_MANAGE, badge: 'activeSos', badgeTone: 'danger' },
+            { path: '/accidents', name: 'Accident Reports', icon: CarFront, permission: PERMISSIONS.SAFETY_MANAGE, badge: 'openAccidents', badgeTone: 'danger' },
+            { path: '/cancel-requests', name: 'Cancel Requests', icon: Ban, permission: PERMISSIONS.SAFETY_MANAGE, badge: 'cancelRequests', badgeTone: 'warn' },
+            { path: '/complaints', name: 'Complaints', icon: MessageSquareWarning, permission: PERMISSIONS.COMPLAINTS_MANAGE, badge: 'openComplaints', badgeTone: 'warn' },
+        ],
+    },
+    {
         title: 'Money',
         items: [
             { path: '/payments', name: 'Payments', icon: CreditCard },
             { path: '/wallets', name: 'Driver Wallets', icon: Wallet, permission: PERMISSIONS.WALLETS_READ, badge: 'pendingWithdrawals', badgeTone: 'warn' },
+            { path: '/low-balance', name: 'Low Balance', icon: BatteryLow, permission: PERMISSIONS.WALLETS_WRITE, badge: 'lowBalanceDrivers', badgeTone: 'warn' },
             { path: '/analytics', name: 'Analytics', icon: BarChart3 },
         ],
     },
@@ -41,7 +51,7 @@ const NAV_GROUPS = [
         title: 'Administration',
         items: [
             { path: '/advertisements', name: 'Advertisements', icon: MonitorPlay },
-            { path: '/settings', name: 'Settings', icon: Settings },
+            { path: '/settings', name: 'Settings', icon: Settings, permission: PERMISSIONS.SETTINGS_MANAGE },
             { path: '/users', name: 'Users & Roles', icon: UserCog, permission: PERMISSIONS.USERS_READ },
             { path: '/audit', name: 'Audit Log', icon: ScrollText, permission: PERMISSIONS.AUDIT_READ },
         ],
@@ -50,7 +60,6 @@ const NAV_GROUPS = [
         title: 'Not built yet',
         muted: true,
         items: [
-            { path: '/complaints', name: 'Complaints', icon: MessageSquareWarning },
             { path: '/promotions', name: 'Promotions', icon: TicketPercent },
             { path: '/fleet', name: 'Fleet', icon: Truck },
             { path: '/zones', name: 'Cities & Zones', icon: MapPin },
@@ -147,7 +156,7 @@ export default function Sidebar({ isOpen, setIsOpen, currentUser, profile, role,
                                         <span
                                             className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular shrink-0"
                                             style={{
-                                                background: item.badgeTone === 'warn' ? 'var(--c-warn)' : 'var(--c-info)',
+                                                background: `var(--c-${item.badgeTone ?? 'info'})`,
                                                 color: 'var(--c-nav)',
                                             }}
                                         >

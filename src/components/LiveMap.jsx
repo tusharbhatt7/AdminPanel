@@ -53,9 +53,10 @@ const DOT_TOKENS = {
     pickup: '--c-ok',
     drop: '--c-danger',
     passenger: '--c-violet',
+    incident: '--c-danger',
 };
 
-const DOT_LABELS = { pickup: 'P', drop: 'D', passenger: 'R' };
+const DOT_LABELS = { pickup: 'P', drop: 'D', passenger: 'R', incident: '!' };
 
 // ── Motion ───────────────────────────────────────────────────────────────────
 //
