@@ -2,6 +2,15 @@ rules_version = '2';
 
 // Merged: your original working rules + sequential ride dispatch (Cloud Functions).
 // Admin: website users with admin emails OR custom claim admin: true / role: admin.
+//
+// ┌─ ONE FILE FOR THE WHOLE PROJECT ───────────────────────────────────────────┐
+// │ A rules deploy replaces everything that is live. The admin panel, both    │
+// │ apps and the Cloud Functions repo share this one file; deploying another  │
+// │ copy locks invited admins out of the panel (no admin_users block) or      │
+// │ drops the wallet and fare protections.                                    │
+// │ Source of truth: firestore.rules in the AdminPanel repo. Change it there, │
+// │ and compare it with what is live before every deploy.                     │
+// └────────────────────────────────────────────────────────────────────────────┘
 // Deploy: firebase deploy --only firestore:rules
 
 service cloud.firestore {
@@ -73,6 +82,11 @@ service cloud.firestore {
       return isSuperuser() || panelRoleIs('admin');
     }
 
+    // Any active panel account, including the read-only "Regular user" role.
+    function isPanelMember() {
+      return hasPanelDoc() && panelDoc().data.isActive == true;
+    }
+
     // ── Sequential dispatch helpers (ride_requests) ───────────────────────────
 
     function isCustomer(ride) {
@@ -119,6 +133,15 @@ service cloud.firestore {
     function qrFieldsUnchanged() {
       return request.resource.data.get('paymentQr', null)
                == resource.data.get('paymentQr', null);
+    }
+
+    // Commission is a % of the fare, so the driver must not be able to edit
+    // the fare (or the server's commission record) while running the ride.
+    function fareFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'fare', 'totalFare', 'estimatedFare', 'price', 'amount', 'ridePrice',
+        'rideFare', 'commission', 'walletCredit'
+      ]);
     }
 
     function validRideCreate() {
@@ -235,6 +258,7 @@ service cloud.firestore {
         && request.resource.data.assignedDriverId == request.auth.uid
         && dispatchFieldsUnchanged()
         && qrFieldsUnchanged()
+        && fareFieldsUnchanged()
         && immutableRideIdentity()
         && request.resource.data.status in [
           'accepted', 'arriving', 'arrived', 'started',
@@ -382,13 +406,23 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ── USERS (CUSTOMERS) — open for authed apps + admin panel ─────────────────
+    // ── USERS (CUSTOMERS) — each rider only their own profile, plus admin ─────
+    // Profiles hold phone numbers and emergency contacts, so no other signed-in
+    // user may read or change them. Drivers get the rider details a trip needs
+    // from the ride_requests doc, never from here. Cloud Functions use the
+    // Admin SDK and are not limited by these rules.
 
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
-      allow delete: if isAdmin();
+      function isOwner() {
+        return isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // Panel accounts of every role open the Customers page.
+      allow read: if isOwner() || isAdmin() || isPanelMember();
+      allow create: if isOwner();
+      allow update: if isOwner() || isAdmin();
+      // Rider app "Delete account" removes the rider's own profile.
+      allow delete: if isOwner() || isAdmin();
     }
 
     match /live_tracking/{rideId} {
@@ -401,9 +435,26 @@ service cloud.firestore {
     match /drivers/{driverId} {
       allow read: if isAuthenticated();
 
-      // walletRideAccess decides whether a low-balance driver still gets rides,
-      // so a driver must not be able to set it at sign-up or afterwards.
+      // Wallet balance and subscription state are changed by Cloud Functions
+      // only (wallet/*.ts, subscriptions/*.ts): a new driver doc starts at zero
+      // with no subscription, and the driver can never edit either. Commission
+      // is waived while subscriptionEndDate is in the future.
+      function serverOwnedDriverFields() {
+        return [
+          'walletBalance', 'promotionalBalance', 'totalCommissionPaid',
+          'hasActiveSubscription', 'currentSubscription', 'currentSubscriptionId',
+          'currentSubscriptionName', 'subscriptionEndDate', 'commissionExempt',
+          // Admin-only: "allow" / "block" ride requests while the wallet is low.
+          'walletRideAccess'
+        ];
+      }
+
       allow create: if isAuthenticated() && request.auth.uid == driverId
+        && request.resource.data.get('walletBalance', 0) == 0
+        && request.resource.data.get('promotionalBalance', 0) == 0
+        && request.resource.data.get('hasActiveSubscription', false) == false
+        && request.resource.data.get('commissionExempt', false) == false
+        && !('subscriptionEndDate' in request.resource.data)
         && !('walletRideAccess' in request.resource.data);
 
       allow update: if isAdmin() || (
@@ -411,25 +462,52 @@ service cloud.firestore {
           (
             request.auth.uid == driverId
             && !request.resource.data.diff(resource.data).affectedKeys()
-                 .hasAny(['walletRideAccess'])
+                 .hasAny(serverOwnedDriverFields())
           )
+          // Other users (riders) may only touch these.
           || request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly([
-              'walletBalance',
-              'promotionalBalance',
-              'totalEarnings',
-              'totalCommissionPaid',
-              'hasActiveSubscription',
-              'currentSubscription',
-              'subscriptionEndDate',
-              'commissionExempt',
-              'recentTransactions',
+              // Rider app: rate a driver after a ride (driver_rating_screen.dart).
+              'rating',
+              'totalRatings',
+              'lastRatingTimestamp',
               'updatedAt'
             ])
         )
       );
 
       allow delete: if isAdmin();
+
+      // Wallet history. Written only by Cloud Functions (wallet/ledger.ts).
+      match /wallet_transactions/{txnId} {
+        allow read: if isAdmin() || isOwner(driverId);
+        allow write: if false;
+      }
+    }
+
+    // Collection-group reads: the panel's combined ledger across all drivers.
+    //
+    // This is a separate rule by necessity, not duplication. A collection-group
+    // query is matched only by a collection-group rule — the path-scoped rule
+    // under /drivers does not grant it, which is why the query fails with
+    // permission-denied without this block. Admin-only: a driver running a
+    // collectionGroup query is matched here, not above, and is refused, so they
+    // cannot read anyone else's ledger.
+    match /{path=**}/wallet_transactions/{txnId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Written by onDriverWalletChanged only; the Admin SDK bypasses rules.
+    match /wallet_alerts/{driverId} {
+      allow read: if isAdmin() || isOwner(driverId);
+      allow write: if false;
+    }
+
+    // Razorpay payment ids already credited to a wallet (Cloud Functions only).
+    match /wallet_credited_payments/{paymentId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // ── MID-RIDE CANCEL REQUESTS (driver → admin approval) ───────────────────
@@ -449,94 +527,6 @@ service cloud.firestore {
         || driverCanResubmitCancelRequest();
 
       allow delete: if isAdmin();
-    }
-
-    // ── SAFETY & SUPPORT (apps → admin panel) ─────────────────────────────────
-
-    // Fields only the team may write. An app that sends them empty on create is
-    // tolerated; one that sends a value is not.
-    function teamFieldBlank(field) {
-      return request.resource.data.get(field, null) in [null, ''];
-    }
-
-    function reporterCreates(status) {
-      let data = request.resource.data;
-      return isAuthenticated()
-        && data.userId == request.auth.uid
-        && data.status == status
-        && data.role in ['customer', 'driver'];
-    }
-
-    // open → in_progress → resolved | closed. Leaving the status alone is also
-    // allowed, so a note or reply can be edited at any stage.
-    function validCaseStep() {
-      let from = resource.data.status;
-      let to = request.resource.data.status;
-      return to == from
-        || (from == 'open' && to == 'in_progress')
-        || (from == 'in_progress' && to in ['resolved', 'closed']);
-    }
-
-    match /sos_alerts/{alertId} {
-      // The person who raised it reads it too: their app has to see the status
-      // change to know when to stop updating.
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-
-      allow create: if reporterCreates('active') && teamFieldBlank('adminNote');
-
-      allow update: if
-        // The app: live position while active, then "I'm safe".
-        (isAuthenticated()
-          && resource.data.userId == request.auth.uid
-          && resource.data.status == 'active'
-          && request.resource.data.status in ['active', 'resolved_by_user']
-          && !request.resource.data.diff(resource.data).affectedKeys()
-               .hasAny(['userId', 'role', 'adminNote']))
-        ||
-        // A recording can finish uploading after the alert has closed. Losing
-        // it would lose evidence, so that one field stays open to the owner.
-        (isAuthenticated()
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['recordings', 'updatedAt']))
-        ||
-        // The team: resolve an active alert, and nothing else.
-        (isAdmin()
-          && resource.data.status == 'active'
-          && request.resource.data.status == 'resolved'
-          && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['status', 'resolvedBy', 'resolvedAt', 'adminNote']));
-
-      allow delete: if false;
-    }
-
-    match /accident_reports/{reportId} {
-      // Not readable by the reporter: adminNote is internal, and rules cannot
-      // hide one field of a document.
-      allow read: if isAdmin();
-      allow create: if reporterCreates('open') && teamFieldBlank('adminNote');
-      allow update: if isAdmin()
-        && validCaseStep()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'adminNote']);
-      allow delete: if false;
-    }
-
-    match /complaints/{complaintId} {
-      // The apps list a person's own complaints with status and reply.
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if reporterCreates('open') && teamFieldBlank('adminReply');
-      allow update: if isAdmin()
-        && validCaseStep()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'adminReply', 'repliedAt', 'repliedBy']);
-      allow delete: if false;
-    }
-
-    // Written by onDriverWalletChanged only; the Admin SDK bypasses rules.
-    match /wallet_alerts/{driverId} {
-      allow read: if isAdmin() || isOwner(driverId);
-      allow write: if false;
     }
 
     // ── RIDE QR REQUESTS ─────────────────────────────────────────────────────
@@ -698,91 +688,42 @@ service cloud.firestore {
         || (isAuthenticated() && resource.data.userId == request.auth.uid);
     }
 
-    // ── DRIVER WALLET LEDGER ──────────────────────────────────────────────────
-    //
-    // drivers/{driverId}/wallet_transactions/{txnId}
-    //
-    // Written by Cloud Functions only. The Admin SDK bypasses rules, so denying
-    // every client write costs the functions nothing and closes the hole that
-    // matters: a row written by hand, or a balance moved without one, breaks the
-    // running balanceBeforePaise → balanceAfterPaise chain, and once that chain
-    // stops reconciling there is no way to reconstruct where a driver's money
-    // went. Read-only here is what keeps the ledger an audit trail rather than
-    // just another editable collection.
-
-    // Direct reads: a driver's own history, and admins.
-    match /drivers/{driverId}/wallet_transactions/{txnId} {
-      allow read: if isAdmin() || isOwner(driverId);
-      allow write: if false;
-    }
-
-    // Collection-group reads: the panel's combined ledger across all drivers.
-    //
-    // This is a separate rule by necessity, not duplication. A collection-group
-    // query is matched only by a collection-group rule — the path-scoped rule
-    // above does not grant it, which is why the query fails with
-    // permission-denied without this block. Admin-only: a driver running a
-    // collectionGroup query is matched here, not above, and is refused, so they
-    // cannot read anyone else's ledger.
-    match /{path=**}/wallet_transactions/{txnId} {
-      allow read: if isAdmin();
-      allow write: if false;
-    }
-
     // ── WITHDRAWAL REQUESTS ───────────────────────────────────────────────────
 
+    // Created, cancelled and reviewed through the wallet callables
+    // (wallet/withdrawals.ts), which move the money in the same transaction.
     match /withdrawal_requests/{requestId} {
       allow read: if isAdmin()
         || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAdmin()
-        || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
-      allow update: if isAdmin()
-        || (
-          isAuthenticated()
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.status == 'cancelled'
-        );
+      allow create, update: if false;
       allow delete: if isAdmin();
     }
 
     // ── SUBSCRIPTIONS ─────────────────────────────────────────────────────────
 
+    // Activated only after a verified payment, by Cloud Functions
+    // (payments/orders.ts, subscriptions/subscriptions.ts).
     match /subscriptions/{subscriptionId} {
       allow read: if isAdmin()
         || (isAuthenticated() && resource.data.userId == request.auth.uid);
-
-      allow create: if isAdmin()
-        || (
-          isAuthenticated()
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.plan in ['weekly', 'monthly', 'yearly']
-          && request.resource.data.status in ['pending', 'active', 'expired', 'cancelled']
-        );
-
-      allow update: if isAdmin()
-        || (
-          isAuthenticated()
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly([
-              'status',
-              'razorpayPaymentId',
-              'razorpayOrderId',
-              'signature',
-              'cancelledAt',
-              'autoRenew',
-              'updatedAt'
-            ])
-        );
-
+      allow create, update: if false;
       allow delete: if isAdmin();
     }
 
     // ── SUBSCRIPTION PLANS ────────────────────────────────────────────────────
 
+    // Admin website edits plans (directly or via adminSaveSubscriptionPlan).
     match /subscription_plans/{planId} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin() || isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ── PAYMENT ORDERS (wallet recharge / subscription) ───────────────────────
+
+    match /payment_orders/{orderId} {
+      allow read: if isAdmin()
+        || (isAuthenticated() && resource.data.driverId == request.auth.uid);
+      allow write: if false;
     }
 
     // ── USER SUBSCRIPTIONS ────────────────────────────────────────────────────
@@ -804,6 +745,111 @@ service cloud.firestore {
           && request.resource.data.userId == userId
         );
       allow delete: if isAdmin();
+    }
+
+    // ── SOS ALERTS (rider + driver apps → admin panel) ────────────────────────
+    // The app creates an active alert, keeps its location and recordings
+    // current, and may mark it resolved_by_user. The admin reviews the rest.
+
+    // open → in_progress → resolved | closed. Leaving the status alone is also
+    // allowed, so a note or reply can be edited at any stage.
+    function validCaseStep() {
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+      return to == from
+        || (from == 'open' && to == 'in_progress')
+        || (from == 'in_progress' && to in ['resolved', 'closed']);
+    }
+
+    match /sos_alerts/{alertId} {
+      allow read: if isAdmin()
+        || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.type == 'emergency'
+        && request.resource.data.role in ['customer', 'driver'];
+      allow update: if (
+        // The team: resolve an active alert, and nothing else.
+        isAdmin()
+        && resource.data.status == 'active'
+        && request.resource.data.status == 'resolved'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'resolvedBy', 'resolvedAt', 'adminNote'])
+      ) || (
+        // A recording can finish uploading after the alert has closed.
+        isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['recordings', 'updatedAt'])
+      ) || (
+        isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && !(resource.data.status in ['resolved', 'resolved_by_user', 'closed'])
+        && (request.resource.data.status == resource.data.status
+            || request.resource.data.status == 'resolved_by_user')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'latitude', 'longitude', 'accuracy', 'locationUpdatedAt',
+          'recordings', 'status', 'resolvedAt', 'updatedAt',
+        ])
+      );
+      // Evidence: nobody deletes it from a client.
+      allow delete: if false;
+    }
+
+    // ── SAFETY: accident reports + complaints (apps → admin panel) ────────────
+    // Apps may only file new, open reports of their own; the admin reviews,
+    // replies (adminReply) and changes status.
+
+    function validSafetyReport() {
+      let data = request.resource.data;
+      return isAuthenticated()
+        && data.userId == request.auth.uid
+        && data.status == 'open'
+        && data.role in ['customer', 'driver']
+        && data.description is string
+        && data.description.size() > 0
+        && data.description.size() <= 1000;
+    }
+
+    match /accident_reports/{reportId} {
+      allow read: if isAdmin()
+        || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if validSafetyReport();
+      allow update: if isAdmin()
+        && validCaseStep()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'adminNote']);
+      allow delete: if false;
+    }
+
+    match /complaints/{complaintId} {
+      allow read: if isAdmin()
+        || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if validSafetyReport()
+        && request.resource.data.category is string;
+      allow update: if isAdmin()
+        && validCaseStep()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'adminReply', 'repliedAt', 'repliedBy']);
+      allow delete: if false;
+    }
+
+    // ── Company commission ledger (Cloud Functions write, admin reads) ─────────
+    // commission_ledger/{rideId}, commission_daily/{YYYY-MM-DD},
+    // commission_monthly/{YYYY-MM}: written with each wallet commission debit.
+
+    match /commission_ledger/{rideId} {
+      allow read: if isAdmin();
+    }
+
+    match /commission_daily/{dayKey} {
+      allow read: if isAdmin();
+    }
+
+    match /commission_monthly/{monthKey} {
+      allow read: if isAdmin();
     }
 
     // ── PANEL USERS & ROLES ───────────────────────────────────────────────────
