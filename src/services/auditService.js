@@ -47,6 +47,7 @@ export const AUDIT_ACTIONS = {
     RIDE_ACCESS_CHANGED: 'driver.ride_access_changed',
     FINANCIAL_SETTINGS_SAVED: 'settings.financial_saved',
     SUPPORT_CONTACTS_SAVED: 'settings.support_saved',
+    DATA_EXPORTED: 'data.exported',
 };
 
 export const ACTION_LABELS = {
@@ -77,6 +78,7 @@ export const ACTION_LABELS = {
     [AUDIT_ACTIONS.RIDE_ACCESS_CHANGED]: 'Driver ride access changed',
     [AUDIT_ACTIONS.FINANCIAL_SETTINGS_SAVED]: 'Commission and wallet settings saved',
     [AUDIT_ACTIONS.SUPPORT_CONTACTS_SAVED]: 'Support contacts saved',
+    [AUDIT_ACTIONS.DATA_EXPORTED]: 'List exported',
 };
 
 const PAGE_SIZE = 50;

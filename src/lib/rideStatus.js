@@ -26,11 +26,11 @@ export const COMPLETED_STATUSES = ['completed'];
 export const STALE_ACTIVE_HOURS = 24;
 
 export const RIDE_PRESETS = {
-    all: { label: 'All Rides', statuses: null, blurb: 'Every ride request ever created.' },
-    active: { label: 'Active Rides', statuses: ACTIVE_STATUSES, blurb: 'Driver assigned, ride under way.', live: true },
-    pending: { label: 'Pending Rides', statuses: PENDING_STATUSES, blurb: 'Rider waiting for a driver to accept.', live: true },
-    cancelled: { label: 'Cancelled Rides', statuses: CANCELLED_STATUSES, blurb: 'Cancelled by rider, driver or dispatch.' },
-    completed: { label: 'Completed Rides', statuses: COMPLETED_STATUSES, blurb: 'Ride finished and closed out.' },
+    all: { label: 'All', statuses: null, blurb: 'Every ride request ever created.' },
+    active: { label: 'Active', statuses: ACTIVE_STATUSES, blurb: 'Driver assigned, ride under way.', live: true },
+    pending: { label: 'Pending', statuses: PENDING_STATUSES, blurb: 'Rider waiting for a driver to accept.', live: true },
+    cancelled: { label: 'Cancelled', statuses: CANCELLED_STATUSES, blurb: 'Cancelled by rider, driver or dispatch.' },
+    completed: { label: 'Completed', statuses: COMPLETED_STATUSES, blurb: 'Ride finished and closed out.' },
 };
 
 export const isRidePreset = (key) => Object.prototype.hasOwnProperty.call(RIDE_PRESETS, key);
@@ -55,14 +55,8 @@ export const statusTone = (status) => STATUS_TONE[status] || 'neutral';
 /** Full class string for a status pill. */
 export const statusStyle = (status) => `pill pill-${statusTone(status)}`;
 
-/** Colour for the 2px row stripe, which scans faster than reading the word. */
-export const statusStripe = (status) => {
-    const tone = statusTone(status);
-    return tone === 'neutral' ? 'var(--c-line-strong)' : `var(--c-${tone})`;
-};
-
 export const statusLabel = (status) =>
-    status ? status.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()) : 'Unknown';
+    status ? status.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`).replace(/^./, (c) => c.toUpperCase()) : 'Unknown';
 
 // Firestore is inconsistent about time across this project: ride_requests uses a
 // Timestamp, wallet uses an ISO string, ratings uses epoch millis. Accept all of them.

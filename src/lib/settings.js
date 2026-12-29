@@ -1,11 +1,11 @@
 /** Field definitions and validation for the settings screens. */
 
 export const FINANCIAL_FIELDS = [
-    { key: 'commissionPercent', label: 'Commission', unit: '%', fallback: 10, min: 0, max: 50, help: 'Per ride, for drivers without a subscription.' },
-    { key: 'walletLowBalanceThreshold', label: 'Low balance threshold', unit: '₹', fallback: 100, min: 0, help: 'Below this, the driver and the admin team are alerted.' },
-    { key: 'walletNegativeLimitDefault', label: 'Cash ride limit', unit: '₹', fallback: -500, max: 0, help: 'At or below this balance, cash rides stop. Zero or negative.' },
-    { key: 'minRechargeAmount', label: 'Smallest recharge', unit: '₹', fallback: 100, min: 1 },
-    { key: 'minWithdrawalAmount', label: 'Smallest withdrawal', unit: '₹', fallback: 100, min: 1 },
+    { key: 'commissionPercent', group: 'commission', label: 'Main commission rate', unit: '%', fallback: 10, min: 0, max: 50, help: 'Per ride, for drivers without a subscription.' },
+    { key: 'walletLowBalanceThreshold', group: 'balance', label: 'Low balance threshold', unit: '₹', fallback: 100, min: 0, help: 'Below this, the driver and the admin team are alerted.' },
+    { key: 'walletNegativeLimitDefault', group: 'balance', label: 'Cash ride limit', unit: '₹', fallback: -500, max: 0, help: 'At or below this balance, cash rides stop. Zero or negative.' },
+    { key: 'minRechargeAmount', group: 'transfers', label: 'Smallest recharge', unit: '₹', fallback: 100, min: 1 },
+    { key: 'minWithdrawalAmount', group: 'transfers', label: 'Smallest withdrawal', unit: '₹', fallback: 100, min: 1 },
 ];
 
 export const CATEGORIES = [

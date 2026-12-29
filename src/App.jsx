@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { auth } from './firebase';
@@ -9,6 +9,8 @@ import { PERMISSIONS } from './lib/roles';
 // Layout & guards
 import Layout from './components/Layout';
 import RequirePermission from './components/RequirePermission';
+import BrandMark from './components/Brand';
+import { Banner, PageSpinner } from './components/ui';
 
 // Pages
 import Login from './pages/Login';
@@ -32,11 +34,14 @@ import AccidentReports from './pages/AccidentReports';
 import CancelRequests from './pages/CancelRequests';
 import LowBalance from './pages/LowBalance';
 
-const Spinner = () => (
-  <div className="flex items-center justify-center min-h-screen bg-canvas">
-    <div className="w-10 h-10 border-2 rounded-full border-line border-t-brand animate-spin" />
-  </div>
-);
+const Spinner = () => <PageSpinner className="min-h-dvh bg-canvas" />;
+
+// Toasts follow the theme, and stay long enough to read when something failed.
+const TOAST_OPTIONS = {
+  className: '!max-w-sm !rounded-xl !border !border-line !bg-surface !text-sm !text-fg !shadow-pop',
+  success: { iconTheme: { primary: 'var(--c-ok)', secondary: 'var(--c-surface)' } },
+  error: { duration: 6000, iconTheme: { primary: 'var(--c-danger)', secondary: 'var(--c-surface)' } },
+};
 
 /**
  * Signed in AND carrying an active role record. Firebase Auth accepting the
@@ -50,33 +55,40 @@ const PrivateRoute = ({ children }) => {
   return children;
 };
 
+/**
+ * Blank only until the first answer about who is signed in. After that the form
+ * stays mounted while a sign-in is checked: taking it down would throw away the
+ * message that says why the account was refused.
+ */
 const PublicRoute = ({ children }) => {
   const { hasAccess, loading } = useAuth();
-  if (loading) return null;
+  const [settled, setSettled] = useState(!loading);
+  if (!loading && !settled) setSettled(true);
+  if (loading && !settled) return null;
   if (hasAccess) return <Navigate to="/dashboard" replace />;
   return children;
 };
 
+const REQUIRED_VARIABLES = [
+  'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_DATABASE_URL', 'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET', 'VITE_FIREBASE_MESSAGING_SENDER_ID', 'VITE_FIREBASE_APP_ID', 'VITE_FIREBASE_MEASUREMENT_ID',
+];
+
 function MissingConfig() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-canvas">
-      <div className="max-w-xl p-8 border rounded-xl bg-surface border-danger/40">
-        <div className="flex items-center justify-center w-12 h-12 mx-auto mb-4 text-2xl font-bold rounded-full bg-danger-soft text-danger">!</div>
-        <h1 className="mb-2 text-xl font-bold text-fg">Missing Firebase connection</h1>
-        <p className="mb-6 leading-relaxed text-fg-2">
-          The application cannot reach Firebase. The <strong className="text-fg">environment variables</strong> are
-          not configured for this deployment.
+    <main className="grid min-h-dvh place-items-center bg-canvas p-4 sm:p-6">
+      <div className="card w-full max-w-xl p-6 sm:p-8">
+        <BrandMark size={40} />
+        <h1 className="mt-5 text-xl font-semibold text-fg">Missing Firebase connection</h1>
+        <p className="mt-1 text-fg-2">
+          The panel cannot reach Firebase, because these environment variables are not set for this deployment.
         </p>
-        <div className="p-4 mb-6 overflow-auto font-mono text-sm text-left border rounded-lg bg-raised border-line text-fg-2">
-          VITE_FIREBASE_API_KEY<br />VITE_FIREBASE_AUTH_DOMAIN<br />VITE_FIREBASE_DATABASE_URL<br />
-          VITE_FIREBASE_PROJECT_ID<br />VITE_FIREBASE_STORAGE_BUCKET<br />VITE_FIREBASE_MESSAGING_SENDER_ID<br />
-          VITE_FIREBASE_APP_ID<br />VITE_FIREBASE_MEASUREMENT_ID
-        </div>
-        <p className="p-3 text-sm border rounded-lg border-warn/30 bg-warn-soft text-fg-2">
-          <strong className="text-fg">Note:</strong> after saving these in Vercel you must redeploy for them to apply.
-        </p>
+        <ul className="my-5 overflow-x-auto rounded-lg border border-line bg-raised p-4 font-mono text-xs leading-6 text-fg-2">
+          {REQUIRED_VARIABLES.map((name) => <li key={name}>{name}</li>)}
+        </ul>
+        <Banner tone="warn">After saving them in Vercel, <strong>redeploy</strong> for them to apply.</Banner>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -86,7 +98,7 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Toaster position="top-right" />
+        <Toaster position="top-right" toastOptions={TOAST_OPTIONS} />
         <Routes>
           <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
 

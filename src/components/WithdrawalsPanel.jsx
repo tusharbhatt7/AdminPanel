@@ -1,18 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Banknote, Smartphone, Check, X, AlertCircle, Loader2 } from 'lucide-react';
+import { Banknote, Check, X } from 'lucide-react';
 import {
     listenWithdrawalRequests, fetchBankAccount,
     approveWithdrawal, rejectWithdrawal,
 } from '../services/walletService';
 import { recordAudit, AUDIT_ACTIONS } from '../services/auditService';
+import { Banner, Empty, Fact, Field, LoadError, Segmented, SkeletonCards, Spinner } from './ui';
 import { formatPaise, toPaise, withdrawalStatusMeta, payoutDestination, maskAccount } from '../lib/wallet';
 import { formatDateTime, formatAge } from '../lib/rideStatus';
 
 const FILTERS = [
-    { key: 'pending', label: 'Pending' },
-    { key: null, label: 'All' },
+    { value: 'pending', label: 'Pending' },
+    { value: null, label: 'All' },
 ];
+
+const WAITING = { rows: null, error: null };
 
 /**
  * The payout queue.
@@ -27,23 +31,27 @@ const FILTERS = [
  */
 export default function WithdrawalsPanel({ canReview = false, actor = null, driverNames = {} }) {
     const [filter, setFilter] = useState('pending');
-    const [rows, setRows] = useState(null);
-    const [error, setError] = useState(null);
+    const [loaded, setLoaded] = useState({ filter: undefined, ...WAITING });
     const [accounts, setAccounts] = useState({});
     const [acting, setActing] = useState(null);
 
-    useEffect(() => {
-        setRows(null); setError(null);
-        return listenWithdrawalRequests(setRows, (e) => { setRows([]); setError(e); }, { status: filter });
-    }, [filter]);
+    // Rows remember which filter they answer, so switching never shows one
+    // list under the other's name.
+    const { rows, error } = loaded.filter === filter ? loaded : WAITING;
+
+    useEffect(() => listenWithdrawalRequests(
+        (next) => setLoaded({ filter, rows: next, error: null }),
+        (e) => setLoaded({ filter, rows: [], error: e }),
+        { status: filter },
+    ), [filter]);
 
     // Payout destinations are a second collection. Fetched once per account id
     // as rows arrive, and cached — the pending queue is usually the same few
     // drivers and refetching on every snapshot would be a read per tick.
     useEffect(() => {
-        if (!rows?.length) return;
+        if (!rows?.length) return undefined;
         const missing = [...new Set(rows.map((r) => r.bankAccountId).filter((id) => id && !(id in accounts)))];
-        if (!missing.length) return;
+        if (!missing.length) return undefined;
 
         let cancelled = false;
         (async () => {
@@ -61,6 +69,7 @@ export default function WithdrawalsPanel({ canReview = false, actor = null, driv
         [rows],
     );
 
+    /** Resolves to whether it went through, so a typed UTR survives a failure. */
     const act = useCallback(async (request, action, value) => {
         setActing(request.id);
         const amountPaise = toPaise(request.amountPaise, request.amount);
@@ -81,189 +90,150 @@ export default function WithdrawalsPanel({ canReview = false, actor = null, driv
 
             toast.success(action === 'approve'
                 ? `Approved ${formatPaise(amountPaise)}`
-                : 'Rejected — the amount is back in the driver wallet');
+                : 'Rejected. The amount is back in the driver’s wallet.');
+            return true;
         } catch (e) {
             console.error('reviewWithdrawal failed:', e);
             toast.error(e?.message || 'The action failed.');
+            return false;
         } finally {
             setActing(null);
         }
     }, [actor, driverNames]);
 
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex gap-1 p-1 border rounded-lg bg-raised border-line">
-                    {FILTERS.map((f) => (
-                        <button
-                            key={f.label} type="button" onClick={() => setFilter(f.key)}
-                            className={`px-3 py-1 rounded-md text-[12px] font-medium transition-colors ${
-                                filter === f.key ? 'bg-surface text-fg' : 'text-fg-3 hover:text-fg'
-                            }`}
-                        >
-                            {f.label}
-                        </button>
-                    ))}
-                </div>
+                <Segmented label="Show" options={FILTERS} value={filter} onChange={setFilter} className="w-44" />
                 {pendingTotal > 0 && (
-                    <p className="text-[12px] text-fg-3">
-                        Pending payouts <span className="font-mono font-semibold text-fg">{formatPaise(pendingTotal)}</span>
-                    </p>
+                    <p className="text-sm text-fg-2">Waiting to be paid: <span className="font-semibold text-fg tabular-nums">{formatPaise(pendingTotal)}</span></p>
                 )}
             </div>
 
             {!canReview && (
-                <p className="flex items-start gap-2 p-3 text-[12px] leading-relaxed border rounded-lg border-line bg-raised text-fg-2">
-                    <AlertCircle className="w-4 h-4 mt-px shrink-0 text-fg-3" />
-                    Your role can see the queue but not act on it. Approving or rejecting a payout needs
-                    the <span className="font-mono text-fg">wallets.write</span> permission.
-                </p>
+                <Banner tone="neutral">Your role can see this queue. Approving or rejecting a payout needs an admin.</Banner>
             )}
+            {error && <LoadError error={error} what="The withdrawal queue" />}
 
-            {error && (
-                <p className="p-3 text-[12px] border rounded-lg border-danger/40 bg-danger-soft text-fg-2">
-                    The queue could not be loaded. The pending view needs the
-                    <span className="font-mono text-fg"> status + requestedAt </span> index.
-                </p>
-            )}
-
-            <div className="flex flex-col gap-2">
-                {rows === null ? (
-                    Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-24 skeleton rounded-xl" />)
-                ) : rows.length === 0 ? (
-                    <div className="py-12 text-center border rounded-xl bg-surface border-line">
-                        <Banknote className="w-6 h-6 mx-auto mb-2 text-fg-3 opacity-50" />
-                        <p className="text-[13px] text-fg-3">
-                            {filter === 'pending' ? 'No payouts waiting.' : 'No withdrawal requests yet.'}
-                        </p>
-                    </div>
+            {rows === null ? <SkeletonCards className="h-36" />
+                : rows.length === 0 ? (
+                    !error && <div className="card"><Empty icon={Banknote} title={filter === 'pending' ? 'No payouts waiting' : 'No withdrawal requests yet'} /></div>
                 ) : rows.map((r) => (
-                    <WithdrawalRow
+                    <WithdrawalCard
                         key={r.id}
                         request={r}
                         account={accounts[r.bankAccountId]}
+                        loadingAccount={!!r.bankAccountId && !(r.bankAccountId in accounts)}
                         driverName={driverNames[r.userId]}
                         canReview={canReview}
                         busy={acting === r.id}
                         onAct={act}
                     />
                 ))}
-            </div>
         </div>
     );
 }
 
-function WithdrawalRow({ request, account, driverName, canReview, busy, onAct }) {
+/** Where the money goes. A UPI request has no account number at all, so it shows a UPI ID instead of two blank bank fields. */
+function Destination({ account, loading, hasAccount }) {
+    if (!account) {
+        return (
+            <p className="text-sm text-fg-2">
+                {loading ? 'Loading payout details…' : hasAccount ? 'The payout details could not be read.' : 'This request has no payout destination.'}
+            </p>
+        );
+    }
+    const destination = payoutDestination(account);
+    return (
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {destination.isUpi
+                ? <Fact label="UPI ID" value={destination.upiId} mono keep className="max-sm:col-span-2" />
+                : (
+                    <>
+                        <Fact label="Bank" value={destination.bankName} keep />
+                        <Fact label="Account" value={maskAccount(destination.accountNumber)} mono keep />
+                        <Fact label="IFSC" value={destination.ifsc} mono keep />
+                    </>
+                )}
+            <Fact label="Name" value={destination.holder} keep />
+        </dl>
+    );
+}
+
+function WithdrawalCard({ request, account, loadingAccount, driverName, canReview, busy, onAct }) {
     const [mode, setMode] = useState(null); // 'approve' | 'reject'
     const [value, setValue] = useState('');
 
     const status = withdrawalStatusMeta(request.status);
-    const amountPaise = toPaise(request.amountPaise, request.amount);
-    const destination = payoutDestination(account);
-    const isPending = request.status === 'pending';
+    const approving = mode === 'approve';
     // A UTR and a rejection reason are both free text; four characters is the
     // bar for either, enough to reject an accidental keypress.
     const valid = value.trim().length >= 4;
 
-    const submit = async () => {
-        await onAct(request, mode, value.trim());
-        setMode(null); setValue('');
+    const start = (next) => { setMode(next); setValue(''); };
+    const submit = async (e) => {
+        e.preventDefault();
+        if (!valid || busy) return;
+        if (await onAct(request, mode, value.trim())) start(null);
     };
 
     return (
-        <div className="p-4 border rounded-xl bg-surface border-line lift">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                        <p className="text-[14px] font-semibold text-fg">{driverName || request.userId}</p>
-                        <span className={`pill pill-${status.tone}`}>{status.label}</span>
+        <section className="card overflow-hidden">
+            <div className="flex flex-col gap-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <h2 className="text-lg font-semibold text-fg">
+                                <Link to={`/wallets?tab=withdrawals&driver=${request.userId}`} className="underline-offset-2 hover:underline">{driverName || request.userId}</Link>
+                            </h2>
+                            <span className={`pill pill-${status.tone}`}>{status.label}</span>
+                        </div>
+                        <p className="text-sm text-fg-2" title={formatDateTime(request.requestedAt)}>Requested {formatAge(request.requestedAt)}</p>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-fg-3" title={formatDateTime(request.requestedAt)}>
-                        Requested {formatAge(request.requestedAt)}
-                    </p>
+                    <p className="text-xl font-semibold text-fg tabular-nums">{formatPaise(toPaise(request.amountPaise, request.amount))}</p>
                 </div>
-                <p className="font-mono text-[18px] font-semibold text-fg">{formatPaise(amountPaise)}</p>
-            </div>
 
-            {/* Where the money goes. A UPI request has no account number at all,
-                so it renders as a UPI ID rather than two blank bank fields. */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3 pt-3 border-t border-line/60">
-                {!account ? (
-                    <p className="text-[12px] text-fg-3">
-                        {request.bankAccountId ? 'Loading payout details…' : 'No payout destination on this request.'}
-                    </p>
-                ) : destination.isUpi ? (
-                    <>
-                        <Field icon={Smartphone} label="UPI ID" value={destination.upiId || '—'} mono />
-                        <Field label="Name" value={destination.holder || '—'} />
-                    </>
-                ) : (
-                    <>
-                        <Field icon={Banknote} label="Bank" value={destination.bankName || '—'} />
-                        <Field label="Account" value={maskAccount(destination.accountNumber) || '—'} mono />
-                        <Field label="IFSC" value={destination.ifsc || '—'} mono />
-                        <Field label="Name" value={destination.holder || '—'} />
-                    </>
+                <Destination account={account} loading={loadingAccount} hasAccount={!!request.bankAccountId} />
+
+                {(request.payoutReference || request.rejectionReason) && (
+                    <dl className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                        <Fact label="Transfer reference (UTR)" value={request.payoutReference} mono />
+                        <Fact label="Reason for rejection" value={request.rejectionReason} />
+                    </dl>
                 )}
             </div>
 
-            {request.payoutReference && (
-                <p className="mt-2 text-[11px] text-fg-3">
-                    UTR <span className="font-mono text-fg-2">{request.payoutReference}</span>
-                </p>
-            )}
-            {request.rejectionReason && (
-                <p className="mt-2 text-[11px] text-fg-3">Reason: {request.rejectionReason}</p>
-            )}
-
-            {isPending && canReview && (
-                mode === null ? (
-                    <div className="flex gap-2 mt-4">
-                        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setMode('approve'); setValue(''); }}>
-                            <Check className="w-3.5 h-3.5" /> Approve
-                        </button>
-                        <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => { setMode('reject'); setValue(''); }}>
-                            <X className="w-3.5 h-3.5" /> Reject
-                        </button>
-                    </div>
-                ) : (
-                    <div className="mt-4">
-                        <label className="field-label" htmlFor={`v-${request.id}`}>
-                            {mode === 'approve' ? 'Bank transfer reference (UTR)' : 'Reason for rejection'}
-                        </label>
-                        <input
-                            id={`v-${request.id}`} className="field" value={value} autoFocus
-                            onChange={(e) => setValue(e.target.value)}
-                            placeholder={mode === 'approve' ? 'e.g. N123456789012345' : 'Told to the driver'}
-                        />
-                        <p className="mt-1 text-[11px] text-fg-3">
-                            {mode === 'approve'
-                                ? 'Send the transfer first, then record its UTR here. Approval does not move money by itself.'
-                                : 'The held amount returns to the driver’s wallet automatically.'}
-                        </p>
-                        <div className="flex justify-end gap-2 mt-3">
-                            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setMode(null)}>Cancel</button>
-                            <button
-                                type="button" disabled={!valid || busy} onClick={submit}
-                                className={`btn btn-sm ${mode === 'approve' ? 'btn-primary' : 'btn-danger'}`}
-                            >
-                                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                {mode === 'approve' ? 'Confirm approval' : 'Confirm rejection'}
-                            </button>
+            {request.status === 'pending' && canReview && (
+                <div className="border-t border-line bg-raised/60 p-4 sm:px-5">
+                    {!mode ? (
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => start('reject')}><X /> Reject</button>
+                            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => start('approve')}><Check /> Approve</button>
                         </div>
-                    </div>
-                )
+                    ) : (
+                        <form onSubmit={submit}>
+                            <Field
+                                label={approving ? 'Bank transfer reference (UTR)' : 'Reason for rejection'} htmlFor={`v-${request.id}`}
+                                hint={approving
+                                    ? 'Send the transfer first, then record its UTR here. Approval does not move money by itself.'
+                                    : 'The driver is told this. The held amount returns to their wallet automatically.'}
+                            >
+                                <input
+                                    id={`v-${request.id}`} className="field" value={value} autoFocus autoComplete="off"
+                                    aria-describedby={`v-${request.id}-note`} onChange={(e) => setValue(e.target.value)}
+                                    placeholder={approving ? 'N123456789012345' : undefined}
+                                />
+                            </Field>
+                            <div className="mt-3 flex flex-wrap justify-end gap-2">
+                                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => start(null)}>Cancel</button>
+                                <button type="submit" className={`btn ${approving ? 'btn-primary' : 'btn-alarm'}`} disabled={!valid || busy}>
+                                    {busy && <Spinner />}{approving ? 'Confirm approval' : 'Confirm rejection'}
+                                </button>
+                            </div>
+                        </form>
+                    )}
+                </div>
             )}
-        </div>
+        </section>
     );
 }
-
-const Field = ({ icon: Icon, label, value, mono }) => (
-    <div>
-        <div className="flex items-center gap-1">
-            {Icon && <Icon className="w-3 h-3 text-fg-3" />}
-            <span className="eyebrow">{label}</span>
-        </div>
-        <p className={`text-[12px] text-fg ${mono ? 'font-mono' : ''}`}>{value}</p>
-    </div>
-);

@@ -4,9 +4,10 @@ import { useAuth } from '../lib/useAuth';
 import { PERMISSIONS } from '../lib/roles';
 import { setRideAccess } from '../services/settingsService';
 import { recordAudit, AUDIT_ACTIONS } from '../services/auditService';
+import { Segmented } from './ui';
 
 const OPTIONS = [
-    { value: null, label: 'Follow global', blurb: 'Uses the “stop ride requests when low” setting.' },
+    { value: null, label: 'Follow setting', blurb: 'Uses the “stop ride requests when the balance is low” setting.' },
     { value: 'allow', label: 'Always allow', blurb: 'Gets ride requests whatever the balance, and skips the cash-ride limit.' },
     { value: 'block', label: 'Block when low', blurb: 'Gets no ride requests while below the threshold.' },
 ];
@@ -38,18 +39,14 @@ export default function RideAccessControl({ driver }) {
 
     return (
         <div>
-            <div role="radiogroup" aria-label="Ride access" className="flex flex-wrap gap-1 p-1 border rounded-lg bg-raised border-line w-fit">
-                {OPTIONS.map((o) => (
-                    <button
-                        key={o.label} type="button" role="radio" aria-checked={current === o.value} disabled={!driver || !editable || busy}
-                        onClick={() => choose(o.value)}
-                        className={`px-3 py-1 rounded-md text-[12px] font-medium disabled:opacity-60 ${current === o.value ? 'bg-brand text-brand-fg' : 'text-fg-2 hover:text-fg'}`}
-                    >
-                        {o.label}
-                    </button>
-                ))}
-            </div>
-            <p className="mt-1.5 text-[12px] text-fg-3">{OPTIONS.find((o) => o.value === current)?.blurb ?? `Unrecognised value: ${current}`}</p>
+            <Segmented
+                label="Ride access when the balance is low" options={OPTIONS} value={current} onChange={choose}
+                disabled={!driver || !editable || busy} className="w-full max-w-md max-sm:flex-col"
+            />
+            <p className="field-hint">
+                {OPTIONS.find((o) => o.value === current)?.blurb ?? `Unrecognised value: ${current}`}
+                {!editable && ' Your role cannot change this.'}
+            </p>
         </div>
     );
 }

@@ -13,12 +13,12 @@ export const toPaise = (paiseValue, rupeeValue) => {
     return null;
 };
 
-/** ₹1,234.50 — two decimals only when the amount is not a whole rupee. */
+/** ₹1,234.50, or −₹120 — two decimals only when the amount is not a whole rupee. */
 export const formatPaise = (paise) => {
     if (typeof paise !== 'number' || !Number.isFinite(paise)) return '—';
-    const rupees = paise / 100;
+    const rupees = Math.abs(paise) / 100;
     const whole = paise % 100 === 0;
-    return `₹${rupees.toLocaleString('en-IN', {
+    return `${paise < 0 ? '−' : ''}₹${rupees.toLocaleString('en-IN', {
         minimumFractionDigits: whole ? 0 : 2,
         maximumFractionDigits: 2,
     })}`;

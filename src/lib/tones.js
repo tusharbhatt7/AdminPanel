@@ -23,7 +23,7 @@ export const TONE_TEXT = {
     danger: 'text-danger',
     info: 'text-info',
     violet: 'text-violet',
-    brand: 'text-brand',
+    brand: 'text-brand-ink',
     neutral: 'text-fg-3',
 };
 
@@ -35,16 +35,6 @@ export const TONE_BG_SOFT = {
     violet: 'bg-violet-soft',
     brand: 'bg-brand-soft',
     neutral: 'bg-raised',
-};
-
-export const TONE_BORDER = {
-    ok: 'border-ok/40',
-    warn: 'border-warn/40',
-    danger: 'border-danger/40',
-    info: 'border-info/40',
-    violet: 'border-violet/40',
-    brand: 'border-brand/40',
-    neutral: 'border-line',
 };
 
 export const TONE_DOT = {
@@ -61,11 +51,4 @@ const pick = (map, tone, fallback = 'neutral') => map[tone] ?? map[fallback];
 
 export const toneText = (tone) => pick(TONE_TEXT, tone);
 export const toneBgSoft = (tone) => pick(TONE_BG_SOFT, tone);
-export const toneBorder = (tone) => pick(TONE_BORDER, tone);
 export const toneDot = (tone) => pick(TONE_DOT, tone);
-
-/** Soft-filled icon chip: the KPI and card-header treatment. */
-export const toneChip = (tone) => `${toneBgSoft(tone)} ${toneText(tone)}`;
-
-/** Soft-filled callout: background plus its matching border. */
-export const toneCallout = (tone) => `${toneBgSoft(tone)} ${toneBorder(tone)}`;

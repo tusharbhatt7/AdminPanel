@@ -1,27 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-    Wallet, Search, X, ArrowDownLeft, ArrowUpRight, AlertTriangle,
-    Banknote, ListOrdered, Users, ExternalLink,
-} from 'lucide-react';
+import { ArrowUpRight, Lock, ReceiptText, Users, Wallet } from 'lucide-react';
 import { useAuth } from '../lib/useAuth';
 import { PERMISSIONS } from '../lib/roles';
 import { fetchDrivers } from '../services/driverService';
 import { fetchAllTransactions, fetchCreditsNeedingReview } from '../services/walletService';
 import DriverWalletPanel from '../components/DriverWalletPanel';
+import LedgerTable from '../components/LedgerTable';
 import WithdrawalsPanel from '../components/WithdrawalsPanel';
 import {
-    formatRupees, formatPaise, formatSignedPaise, txnTypeLabel, legLabel,
-    creditStatusMeta, directionTone,
-} from '../lib/wallet';
-import { toneText } from '../lib/tones';
-import { formatAge, formatDateTime, formatCurrency } from '../lib/rideStatus';
+    Avatar, DataTable, Drawer, Empty, LoadError, PageHeader, Pager, Private, RowButton, SearchField, SkeletonCards, Tabs,
+} from '../components/ui';
+import { formatRupees, formatPaise, legLabel, creditStatusMeta } from '../lib/wallet';
+import { formatAge, formatCurrency } from '../lib/rideStatus';
+import { usePagination } from '../lib/usePagination';
 
 const TABS = [
-    { key: 'balances', label: 'Balances', icon: Users },
-    { key: 'ledger', label: 'Ledger', icon: ListOrdered },
-    { key: 'review', label: 'Needs review', icon: AlertTriangle },
-    { key: 'withdrawals', label: 'Withdrawals', icon: Banknote },
+    { key: 'balances', label: 'Balances' },
+    { key: 'ledger', label: 'Ledger' },
+    { key: 'review', label: 'Needs review' },
+    { key: 'withdrawals', label: 'Withdrawals' },
 ];
 
 /**
@@ -35,6 +33,8 @@ const TABS = [
  */
 export default function DriverWallets() {
     const { actor, can } = useAuth();
+    // The database opens wallet entries and payouts to admins only. Any other
+    // role is told so here, because asking would only come back refused.
     const mayMoveMoney = can(PERMISSIONS.WALLETS_WRITE);
 
     const [params, setParams] = useSearchParams();
@@ -42,13 +42,14 @@ export default function DriverWallets() {
     const selectedDriver = params.get('driver');
 
     const [drivers, setDrivers] = useState(null);
+    const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
 
     useEffect(() => {
         let cancelled = false;
         fetchDrivers()
             .then((list) => { if (!cancelled) setDrivers(list); })
-            .catch((error) => { console.error('Drivers failed:', error); if (!cancelled) setDrivers([]); });
+            .catch((e) => { console.error('Drivers failed:', e); if (!cancelled) { setDrivers([]); setError(e); } });
         return () => { cancelled = true; };
     }, []);
 
@@ -82,62 +83,84 @@ export default function DriverWallets() {
     );
 
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h1 className="text-[20px] font-bold tracking-tight text-fg">Driver Wallets</h1>
-                    <p className="mt-0.5 text-[13px] text-fg-2">
-                        Balances, the earnings ledger, payouts, and payments that did not land.
-                    </p>
-                </div>
-                {drivers && (
-                    <p className="text-[13px] text-fg-3">
-                        Float held <span className="font-mono font-semibold text-fg">{formatRupees(totalBalance)}</span>
-                        <span className="mx-2">·</span>
-                        <span className="tabular">{drivers.length}</span> drivers
+        <div className="flex flex-col gap-5">
+            <PageHeader
+                title="Driver wallets"
+                actions={drivers && !error && (
+                    <p className="text-sm text-fg-2">
+                        <span className="text-lg font-semibold text-fg tabular-nums">{formatRupees(totalBalance)}</span> held for {drivers.length.toLocaleString('en-IN')} drivers
                     </p>
                 )}
-            </div>
+            >
+                Balances, the earnings ledger, payouts, and payments that did not land.
+            </PageHeader>
 
-            <div className="flex gap-1 p-1 overflow-x-auto border rounded-lg bg-raised border-line w-fit max-w-full">
-                {TABS.map((t) => {
-                    const Icon = t.icon;
-                    return (
-                        <button
-                            key={t.key} type="button" onClick={() => setTab(t.key)}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium whitespace-nowrap transition-colors ${
-                                tab === t.key ? 'bg-surface text-fg' : 'text-fg-3 hover:text-fg'
-                            }`}
-                        >
-                            <Icon className="w-3.5 h-3.5" /> {t.label}
-                        </button>
-                    );
-                })}
-            </div>
+            <Tabs label="Driver wallets" tabs={TABS} value={tab} onChange={setTab} />
 
-            {tab === 'balances' && (
-                <BalancesTab drivers={drivers} search={search} setSearch={setSearch} onOpen={openDriver} />
-            )}
-            {tab === 'ledger' && <LedgerTab driverNames={driverNames} onOpen={openDriver} />}
+            {tab === 'balances' && (error
+                ? <LoadError error={error} what="Driver balances" />
+                : <BalancesTab drivers={drivers} search={search} setSearch={setSearch} onOpen={openDriver} />)}
+            {tab === 'ledger' && (mayMoveMoney
+                ? <LedgerTab driverNames={driverNames} onOpen={openDriver} />
+                : <AdminsOnly title="The ledger is for admins" />)}
             {tab === 'review' && <ReviewTab driverNames={driverNames} />}
-            {tab === 'withdrawals' && (
-                <WithdrawalsPanel canReview={mayMoveMoney} actor={actor} driverNames={driverNames} />
-            )}
+            {tab === 'withdrawals' && (mayMoveMoney
+                ? <WithdrawalsPanel canReview actor={actor} driverNames={driverNames} />
+                : <AdminsOnly title="Payouts are for admins" />)}
 
             {selectedDriver && (
-                <DriverWalletDrawer
-                    driverId={selectedDriver}
-                    driverName={driverNames[selectedDriver]}
-                    canAdjust={mayMoveMoney}
-                    actor={actor}
-                    onClose={closeDriver}
-                />
+                <Drawer
+                    size="lg" title={driverNames[selectedDriver] || 'Driver wallet'} onClose={closeDriver}
+                    header={(
+                        <>
+                            <h2 className="truncate text-lg font-semibold text-fg">{driverNames[selectedDriver] || 'Driver wallet'}</h2>
+                            <Link to={`/drivers?driver=${selectedDriver}`} className="link inline-flex items-center gap-1 text-sm">View profile <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>
+                        </>
+                    )}
+                >
+                    {/* Keyed by driver: switching driver remounts with clean state rather
+                        than briefly rendering the previous driver's balance. */}
+                    <DriverWalletPanel
+                        key={selectedDriver} driverId={selectedDriver} driverName={driverNames[selectedDriver]}
+                        canAdjust={mayMoveMoney} canSeeEntries={mayMoveMoney} actor={actor}
+                    />
+                </Drawer>
             )}
         </div>
     );
 }
 
+const AdminsOnly = ({ title }) => (
+    <div className="card">
+        <Empty icon={Lock} title={title}>Your role can see driver balances. Ask a superuser if you need more than that.</Empty>
+    </div>
+);
+
 // ── Balances ─────────────────────────────────────────────────────────────────
+
+const DriverName = ({ driver }) => (
+    <div className="flex min-w-0 items-center gap-3">
+        <Avatar name={driver.name} />
+        <div className="min-w-0">
+            <RowButton>{driver.name || 'Unnamed'}</RowButton>
+            <p className="truncate text-xs text-fg-3"><Private value={driver.phone} missing="No phone" /></p>
+        </div>
+    </div>
+);
+
+const Balance = ({ driver }) => (
+    <span className={`font-semibold tabular-nums ${driver.walletBalance < 0 ? 'text-danger' : 'text-fg'}`}>{formatRupees(driver.walletBalance ?? 0)}</span>
+);
+
+const trips = (driver) => (driver.totalTrips ?? 0).toLocaleString('en-IN');
+
+const BALANCE_COLUMNS = [
+    { key: 'driver', header: 'Driver', cell: (d) => <DriverName driver={d} /> },
+    { key: 'balance', header: 'Balance', num: true, cell: (d) => <Balance driver={d} /> },
+    { key: 'total', header: 'Total earned', num: true, cell: (d) => formatRupees(d.totalEarnings ?? 0) },
+    { key: 'online', header: 'Online earned', num: true, cell: (d) => formatRupees(d.onlineEarnings ?? 0) },
+    { key: 'trips', header: 'Trips', num: true, cell: trips },
+];
 
 function BalancesTab({ drivers, search, setSearch, onOpen }) {
     const q = search.trim().toLowerCase();
@@ -150,274 +173,129 @@ function BalancesTab({ drivers, search, setSearch, onOpen }) {
         // where a payout is most likely to be waiting.
         return list.sort((a, b) => (b.walletBalance || 0) - (a.walletBalance || 0));
     }, [drivers, q]);
+    const page = usePagination(rows, { resetKey: q });
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="relative w-full sm:max-w-sm">
-                <Search className="absolute w-3.5 h-3.5 -translate-y-1/2 left-3 top-1/2 text-fg-3 pointer-events-none" />
-                <input
-                    type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search driver name, phone or id…" className="field pl-8"
-                />
+        <section className="card overflow-hidden">
+            <div className="border-b border-line p-3 sm:px-4">
+                <SearchField value={search} onChange={setSearch} placeholder="Search driver name, phone or ID" className="w-full md:max-w-xs" />
             </div>
-
-            <div className="overflow-hidden border rounded-xl bg-surface border-line lift">
-                <div className="overflow-x-auto">
-                    <table className="tbl">
-                        <thead>
-                            <tr>
-                                <th>Driver</th>
-                                <th className="text-right">Balance</th>
-                                <th className="text-right">Total earned</th>
-                                <th className="text-right">Online earned</th>
-                                <th className="text-right">Trips</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {drivers === null ? (
-                                Array.from({ length: 6 }).map((_, i) => (
-                                    <tr key={i}><td colSpan={5}><div className="h-6 skeleton" /></td></tr>
-                                ))
-                            ) : rows.length === 0 ? (
-                                <tr><td colSpan={5} className="py-12 text-center text-[13px] text-fg-3">No drivers match.</td></tr>
-                            ) : rows.map((d) => (
-                                <tr key={d.id} className="row-link" onClick={() => onOpen(d.id)}>
-                                    <td>
-                                        <p className="text-[13px] font-medium text-fg">{d.name || 'Unnamed'}</p>
-                                        <p className="font-mono text-[10px] text-fg-3">{d.phone || d.id.slice(0, 12)}</p>
-                                    </td>
-                                    <td className="font-mono text-right text-fg">{formatRupees(d.walletBalance ?? 0)}</td>
-                                    <td className="font-mono text-right text-fg-2">{formatRupees(d.totalEarnings ?? 0)}</td>
-                                    <td className="font-mono text-right text-fg-2">{formatRupees(d.onlineEarnings ?? 0)}</td>
-                                    <td className="text-right text-fg-2 tabular">{(d.totalTrips ?? 0).toLocaleString('en-IN')}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+            <DataTable
+                label="Driver balances" columns={BALANCE_COLUMNS} rows={page.rows} loading={drivers === null} onRowClick={(d) => onOpen(d.id)}
+                empty={<Empty icon={Users} title="No drivers found">{q && 'Try a different search.'}</Empty>} footer={<Pager {...page} />}
+                card={(d) => (
+                    <div className="flex items-start justify-between gap-3">
+                        <DriverName driver={d} />
+                        <div className="shrink-0 text-right text-sm">
+                            <Balance driver={d} />
+                            <p className="text-xs text-fg-3">{formatRupees(d.totalEarnings ?? 0)} earned</p>
+                            <p className="text-xs text-fg-3">{trips(d)} trips</p>
+                        </div>
+                    </div>
+                )}
+            />
+        </section>
     );
+}
+
+/** One read when the tab opens. */
+function useOnce(read, what) {
+    const [state, setState] = useState({ rows: null, error: null });
+    useEffect(() => {
+        let cancelled = false;
+        read()
+            .then((rows) => { if (!cancelled) setState({ rows, error: null }); })
+            .catch((error) => {
+                console.error(`${what} failed:`, error);
+                if (!cancelled) setState({ rows: null, error });
+            });
+        return () => { cancelled = true; };
+    }, [read, what]);
+    return state;
 }
 
 // ── Ledger (every driver) ────────────────────────────────────────────────────
 
+const readLedger = () => fetchAllTransactions(50);
+
 function LedgerTab({ driverNames, onOpen }) {
-    const [state, setState] = useState({ status: 'loading', rows: [] });
+    const { rows, error } = useOnce(readLedger, 'Wallet ledger');
+    if (error) return <LoadError error={error} what="The combined ledger" />;
 
-    useEffect(() => {
-        let cancelled = false;
-        fetchAllTransactions(50)
-            .then((rows) => { if (!cancelled) setState({ status: 'ok', rows }); })
-            .catch((error) => {
-                console.error('Wallet ledger failed:', error);
-                if (!cancelled) setState({ status: 'error', rows: [] });
-            });
-        return () => { cancelled = true; };
-    }, []);
-
-    if (state.status === 'loading') {
-        return <div className="flex flex-col gap-2">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-12 skeleton" />)}</div>;
-    }
-
-    if (state.status === 'error') {
-        return (
-            <div className="p-6 border rounded-xl bg-surface border-danger/40">
-                <p className="text-[13px] font-medium text-fg">The combined ledger could not be read.</p>
-                <p className="mt-2 text-[12px] leading-relaxed text-fg-2">
-                    A collection-group query needs two things that a per-driver query does not: an index with
-                    <span className="font-mono text-fg"> COLLECTION_GROUP </span> scope on
-                    <span className="font-mono text-fg"> wallet_transactions.createdAt</span>, and a rule matching
-                    <span className="font-mono text-fg"> /&#123;path=**&#125;/wallet_transactions/&#123;id&#125;</span>.
-                    Both are in this repo — deploy rules and indexes.
-                </p>
-            </div>
-        );
-    }
+    const driver = (txn) => (txn.driverId ? (
+        <button type="button" onClick={() => onOpen(txn.driverId)} className="link text-left text-sm">
+            {driverNames[txn.driverId] || `${txn.driverId.slice(0, 10)}…`}
+        </button>
+    ) : <span className="text-fg-3">Unknown</span>);
 
     return (
-        <div className="overflow-hidden border rounded-xl bg-surface border-line lift">
-            <div className="overflow-x-auto">
-                <table className="tbl">
-                    <thead>
-                        <tr>
-                            <th>Driver</th><th>Type</th>
-                            <th className="text-right">Amount</th><th className="text-right">Balance after</th>
-                            <th>Ride</th><th>When</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {state.rows.length === 0 ? (
-                            <tr><td colSpan={6} className="py-12 text-center text-[13px] text-fg-3">
-                                No wallet entries yet. Rows appear here as online ride payments settle.
-                            </td></tr>
-                        ) : state.rows.map((t) => {
-                            const debit = t.direction === 'debit';
-                            const Arrow = debit ? ArrowUpRight : ArrowDownLeft;
-                            return (
-                                <tr key={`${t.driverId}-${t.id}`}>
-                                    <td>
-                                        {t.driverId ? (
-                                            <button type="button" onClick={() => onOpen(t.driverId)} className="text-[13px] text-link hover:underline">
-                                                {driverNames[t.driverId] || `${t.driverId.slice(0, 10)}…`}
-                                            </button>
-                                        ) : <span className="text-fg-3">—</span>}
-                                    </td>
-                                    <td>
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="text-[13px] text-fg">{txnTypeLabel(t.type)}</span>
-                                            {legLabel(t.leg) && <span className="pill pill-neutral">{legLabel(t.leg)}</span>}
-                                        </div>
-                                    </td>
-                                    <td className={`text-right font-mono ${toneText(directionTone(t.direction))}`}>
-                                        <span className="inline-flex items-center gap-1">
-                                            <Arrow className="w-3 h-3" />{formatSignedPaise(t.amountPaise, t.direction)}
-                                        </span>
-                                    </td>
-                                    <td className="font-mono text-right text-fg-2">{formatPaise(t.balanceAfterPaise)}</td>
-                                    <td>
-                                        {t.rideId
-                                            ? <Link to={`/rides?ride=${t.rideId}`} className="font-mono text-[11px] text-link hover:underline">{t.rideId.slice(0, 10)}…</Link>
-                                            : <span className="text-fg-3">—</span>}
-                                    </td>
-                                    <td className="text-[12px] whitespace-nowrap text-fg-3" title={formatDateTime(t.createdAt)}>
-                                        {formatAge(t.createdAt)}
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        <section className="card overflow-hidden">
+            <LedgerTable
+                label="Ledger" txns={rows} driverOf={driver} minWidth="44rem"
+                empty={<Empty icon={ReceiptText} title="No wallet entries yet">Entries appear here as online ride payments settle.</Empty>}
+                footer={rows?.length === 50 && <p className="border-t border-line px-4 py-3 text-sm text-fg-2">The 50 newest entries. Open a driver for their full history.</p>}
+            />
+        </section>
     );
 }
 
 // ── Needs review ─────────────────────────────────────────────────────────────
 
 function ReviewTab({ driverNames }) {
-    const [state, setState] = useState({ status: 'loading', rows: [] });
-
-    useEffect(() => {
-        let cancelled = false;
-        fetchCreditsNeedingReview()
-            .then((rows) => { if (!cancelled) setState({ status: 'ok', rows }); })
-            .catch((error) => {
-                console.error('Review queue failed:', error);
-                if (!cancelled) setState({ status: 'error', rows: [] });
-            });
-        return () => { cancelled = true; };
-    }, []);
-
-    if (state.status === 'loading') {
-        return <div className="flex flex-col gap-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-20 skeleton rounded-xl" />)}</div>;
-    }
-
-    if (state.status === 'error') {
+    const { rows, error } = useOnce(fetchCreditsNeedingReview, 'Review queue');
+    if (error) return <LoadError error={error} what="The review queue" />;
+    if (!rows) return <SkeletonCards className="h-32" />;
+    if (!rows.length) {
         return (
-            <div className="p-6 border rounded-xl bg-surface border-danger/40">
-                <p className="text-[13px] text-fg-2">The review queue could not be read.</p>
-            </div>
-        );
-    }
-
-    if (state.rows.length === 0) {
-        return (
-            <div className="py-14 text-center border rounded-xl bg-surface border-line">
-                <Wallet className="w-6 h-6 mx-auto mb-2 text-ok opacity-70" />
-                <p className="text-[13px] font-medium text-fg">Every online payment has settled.</p>
-                <p className="mt-1 text-[12px] text-fg-3">
-                    Rides appear here only when a payment did not reach a driver’s wallet.
-                </p>
+            <div className="card">
+                <Empty icon={Wallet} title="Every online payment has settled">Rides appear here only when a payment did not reach a driver’s wallet.</Empty>
             </div>
         );
     }
 
     return (
-        <div className="flex flex-col gap-3">
-            <p className="text-[12px] text-fg-2">
-                <span className="font-semibold text-fg tabular">{state.rows.length}</span> ride
-                {state.rows.length === 1 ? '' : 's'} where an online payment did not reach the driver.
-                Duplicates are already filtered out — everything below needs a person.
+        <div className="flex flex-col gap-4">
+            <p className="text-sm text-fg-2">
+                <span className="font-semibold text-fg tabular-nums">{rows.length}</span> {rows.length === 1 ? 'ride' : 'rides'} where an online payment did not reach the driver.
+                Duplicates are already filtered out, so each one needs a person.
             </p>
-
-            {state.rows.map((ride) => (
-                <div key={ride.id} className="p-4 border rounded-xl bg-surface border-line lift">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="text-[13px] font-medium text-fg truncate">
-                                {ride.pickupAddress || 'Pickup'} <span className="text-fg-3">→</span> {ride.destinationAddress || 'Drop'}
-                            </p>
-                            <p className="mt-0.5 font-mono text-[11px] text-fg-3">
-                                {driverNames[ride.assignedDriverId] || ride.assignedDriverId || 'no driver'}
-                                <span className="mx-1.5">·</span>{formatAge(ride.requestTime)}
-                                <span className="mx-1.5">·</span>{formatCurrency(ride.fare)}
-                            </p>
-                        </div>
-                        <Link to={`/rides?ride=${ride.id}`} className="flex items-center gap-1 text-[12px] text-link hover:underline shrink-0">
-                            Open ride <ExternalLink className="w-3 h-3" />
-                        </Link>
-                    </div>
-
-                    <div className="flex flex-col gap-2 mt-3 pt-3 border-t border-line/60">
-                        {ride.brokenLegs.map((entry) => {
-                            const meta = creditStatusMeta(entry.status);
-                            return (
-                                <div key={entry.leg} className="flex flex-wrap items-start gap-2">
-                                    <span className={`pill pill-${meta.tone} shrink-0`}>{meta.label}</span>
-                                    {legLabel(entry.leg) && <span className="pill pill-neutral shrink-0">{legLabel(entry.leg)}</span>}
-                                    <p className="flex-1 min-w-[16rem] text-[12px] leading-relaxed text-fg-2">
-                                        {meta.blurb}
-                                        {entry.reason && <span className="text-fg-3"> — {entry.reason}</span>}
-                                    </p>
-                                    <div className="text-right shrink-0">
-                                        {typeof entry.amountPaise === 'number' && (
-                                            <p className="font-mono text-[12px] text-fg">{formatPaise(entry.amountPaise)}</p>
-                                        )}
-                                        {/* Only shown when it differs — on a mismatch the gap is the whole point. */}
-                                        {typeof entry.expectedPaise === 'number' && entry.expectedPaise !== entry.amountPaise && (
-                                            <p className="font-mono text-[10px] text-warn">expected {formatPaise(entry.expectedPaise)}</p>
-                                        )}
-                                        {entry.paymentId && <p className="font-mono text-[10px] text-fg-3">{entry.paymentId}</p>}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            ))}
+            {rows.map((ride) => <ReviewCard key={ride.id} ride={ride} driver={driverNames[ride.assignedDriverId] || ride.assignedDriverId} />)}
         </div>
     );
 }
 
-// ── Per-driver drawer ────────────────────────────────────────────────────────
-
-function DriverWalletDrawer({ driverId, driverName, canAdjust, actor, onClose }) {
-    useEffect(() => {
-        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
-
-    return (
-        <div className="fixed inset-0 z-50 flex justify-end">
-            <div className="absolute inset-0 bg-fg/40 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative flex flex-col w-full h-full max-w-2xl border-l bg-canvas border-line">
-                <div className="flex items-center justify-between px-5 py-4 border-b bg-surface border-line">
-                    <div className="min-w-0">
-                        <h2 className="text-[15px] font-semibold truncate text-fg">{driverName || 'Driver wallet'}</h2>
-                        <p className="font-mono text-[11px] text-fg-3 truncate">{driverId}</p>
-                    </div>
-                    <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-md text-fg-3 hover:text-fg hover:bg-raised">
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-                <div className="flex-1 p-5 overflow-y-auto">
-                    {/* Keyed by driver: switching driver remounts with clean state rather
-                        than briefly rendering the previous driver's balance. */}
-                    <DriverWalletPanel key={driverId} driverId={driverId} driverName={driverName} canAdjust={canAdjust} actor={actor} />
-                </div>
+const ReviewCard = ({ ride, driver }) => (
+    <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-start justify-between gap-3 p-4 sm:px-5">
+            <div className="min-w-0">
+                <h2 className="font-semibold text-fg">{ride.pickupAddress || 'Pickup not recorded'}</h2>
+                <p className="text-sm text-fg-2">to {ride.destinationAddress || 'destination not recorded'}</p>
+                <p className="mt-1.5 text-sm text-fg-2">{driver || 'No driver'}, {formatCurrency(ride.fare)}, {formatAge(ride.requestTime)}</p>
             </div>
+            <Link to={`/rides?ride=${ride.id}`} className="btn btn-default btn-sm">Open ride <ArrowUpRight /></Link>
         </div>
-    );
-}
+        <ul className="divide-y divide-line border-t border-line">
+            {ride.brokenLegs.map((entry) => {
+                const meta = creditStatusMeta(entry.status);
+                // Only shown when it differs: on a mismatch the gap is the whole point.
+                const expected = typeof entry.expectedPaise === 'number' && entry.expectedPaise !== entry.amountPaise;
+                return (
+                    <li key={entry.leg} className="grid gap-x-6 gap-y-2 px-4 py-3.5 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto]">
+                        <div className="min-w-0">
+                            <p className="flex flex-wrap gap-2">
+                                <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
+                                {legLabel(entry.leg) && <span className="pill pill-tag pill-neutral">{legLabel(entry.leg)}</span>}
+                            </p>
+                            <p className="mt-1.5 max-w-[70ch] text-sm text-fg-2">{meta.blurb}{entry.reason && ` Reported reason: ${entry.reason}.`}</p>
+                        </div>
+                        <div className="text-sm md:text-right">
+                            {typeof entry.amountPaise === 'number' && <p className="font-semibold text-fg tabular-nums">{formatPaise(entry.amountPaise)}</p>}
+                            {expected && <p className="text-warn tabular-nums">Expected {formatPaise(entry.expectedPaise)}</p>}
+                            {entry.paymentId && <p className="font-mono text-xs break-all text-fg-3">{entry.paymentId}</p>}
+                        </div>
+                    </li>
+                );
+            })}
+        </ul>
+    </section>
+);

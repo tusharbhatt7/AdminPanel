@@ -1,19 +1,18 @@
-// The stamped class on <html> is the single source of truth; index.html resolves it
-// before first paint so there is no flash, and this keeps it in sync afterwards.
+// The class on <html> is the single source of truth. index.html stamps it before
+// first paint, so reading it back (rather than storage) can never disagree with
+// what is on screen.
 const KEY = 'fc-theme';
 
-export const getTheme = () => {
-    try {
-        return localStorage.getItem(KEY) || 'dark';
-    } catch {
-        return 'dark';
-    }
-};
+const THEME_COLOR = { light: '#ffffff', dark: '#16191f' };
+
+export const getTheme = () =>
+    (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
 
 export const applyTheme = (theme) => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     root.classList.toggle('light', theme === 'light');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme]);
     try {
         localStorage.setItem(KEY, theme);
     } catch {

@@ -19,7 +19,7 @@ export const Promotions = () => (
 
 export const Fleet = () => (
     <EmptyModule
-        title="Fleet Management"
+        title="Fleet"
         collection="fleet"
         description="Vehicles, ownership, servicing and document expiry would be managed here."
         needs={[
@@ -32,7 +32,7 @@ export const Fleet = () => (
 
 export const Zones = () => (
     <EmptyModule
-        title="Cities & Zones"
+        title="Cities and zones"
         collection="cities / zones"
         description="Service areas, geofences and per-zone pricing would be configured here."
         needs={[

@@ -1,48 +1,48 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, AlertCircle, Info, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import { toneDot } from '../lib/tones';
 
-const TONE = {
-    danger: { icon: AlertCircle, cls: 'text-danger' },
-    warn: { icon: AlertTriangle, cls: 'text-warn' },
-    info: { icon: Info, cls: 'text-info' },
+// Short enough to sit under the number, and right for one as well as many.
+const WORDS = {
+    'pending-drivers': ['driver to verify', 'drivers to verify'],
+    stalled: ['ride stuck open', 'rides stuck open'],
+    'low-ratings': ['low-rating review', 'low-rating reviews'],
+    'failed-payments': ['payment not successful', 'payments not successful'],
+    suspended: ['driver suspended', 'drivers suspended'],
 };
 
+const wordsFor = (action) => WORDS[action.key]?.[action.count === 1 ? 0 : 1] ?? action.label;
+
+/** What is waiting for somebody, each part a link to where it is handled. */
 export default function ActionRequired({ actions, loading = false }) {
     return (
-        <div className="flex flex-col p-4 border rounded-xl bg-surface border-line lift">
-            <div className="flex items-center justify-between mb-3">
-                <h3 className="text-[14px] font-semibold text-fg">Action Required</h3>
-                <Link to="/drivers" className="text-[12px] font-medium text-link hover:underline">View All</Link>
-            </div>
+        <section className="card flex flex-col overflow-hidden lg:flex-row lg:items-stretch">
+            <h2 className="card-title flex shrink-0 items-center px-5 pt-3.5 lg:py-3.5">Action required</h2>
 
             {loading ? (
-                <div className="flex flex-col gap-2.5">
-                    {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-4 skeleton" />)}
-                </div>
+                <div className="flex-1 p-3.5"><div className="skeleton h-11" /></div>
             ) : actions.length === 0 ? (
-                <div className="flex items-center gap-2 py-6 text-[13px] text-fg-3">
-                    <CheckCircle2 className="w-4 h-4 text-ok" />
-                    Nothing needs your attention right now.
-                </div>
+                <p className="flex items-center gap-2 px-5 pt-1.5 pb-4 text-sm text-fg-2 lg:border-l lg:border-line lg:py-3.5">
+                    <CheckCircle2 className="size-4 text-ok" aria-hidden="true" /> Nothing needs your attention right now.
+                </p>
             ) : (
-                <ul className="flex flex-col gap-2.5">
-                    {actions.map((a) => {
-                        const t = TONE[a.tone] || TONE.info;
-                        const Icon = t.icon;
-                        return (
-                            <li key={a.key}>
-                                <Link to={a.to} className="flex items-start gap-2.5 group">
-                                    <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${t.cls}`} />
-                                    <span className="text-[13px] leading-snug text-fg-2 group-hover:text-fg transition-colors">
-                                        <span className="font-semibold text-fg tabular">{a.count}</span> {a.label}
-                                    </span>
-                                </Link>
-                            </li>
-                        );
-                    })}
+                // The negative margin tucks the outer hairlines under the card's edge,
+                // so the dividers stay right however the items wrap.
+                <ul className="-mr-px -mb-px grid flex-1 grid-cols-2 max-lg:mt-2.5 max-lg:border-t max-lg:border-line sm:grid-cols-3 lg:flex">
+                    {actions.map((action) => (
+                        <li key={action.key} className="flex min-w-0 flex-1 border-r border-b border-line lg:border-r-0 lg:border-l">
+                            <Link to={action.to} className="flex min-w-0 flex-1 flex-col px-5 py-3 -outline-offset-2 transition-colors duration-100 hover:bg-hover lg:px-4">
+                                <span className="flex items-center gap-2 text-lg font-semibold text-fg">
+                                    <span className={`size-1.5 shrink-0 rounded-full ${toneDot(action.tone)}`} />
+                                    {action.count.toLocaleString('en-IN')}
+                                </span>
+                                <span className="text-xs text-fg-2">{wordsFor(action)}</span>
+                            </Link>
+                        </li>
+                    ))}
                 </ul>
             )}
-        </div>
+        </section>
     );
 }

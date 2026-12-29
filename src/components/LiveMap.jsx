@@ -33,10 +33,12 @@ const driverIcon = (maps, heading, { stale, selected }) => ({
     path: maps.SymbolPath.FORWARD_CLOSED_ARROW,
     scale: selected ? 6.5 : 5.5,
     rotation: heading ?? 0,
-    fillColor: stale ? token('--c-fg-3') : selected ? token('--c-brand') : token('--c-info'),
+    // Taxi yellow with a dark edge, which stands out from the blue route and
+    // from pale roads alike. Grey once the position has stopped updating.
+    fillColor: stale ? token('--c-fg-3') : token('--c-brand'),
     fillOpacity: 1,
-    strokeColor: token('--c-surface'),
-    strokeWeight: 2,
+    strokeColor: stale ? token('--c-surface') : token('--c-brand-fg'),
+    strokeWeight: 1.5,
 });
 
 /** Pickup, drop and passenger are static points — a dot reads faster than a pin. */
@@ -178,6 +180,8 @@ export default function LiveMap({
                     center: FALLBACK_CENTRE,
                     zoom: FALLBACK_ZOOM,
                     styles: styleFor(readTheme()),
+                    // What shows before the tiles do. Google's own is a pale grey in both themes.
+                    backgroundColor: token('--c-raised'),
                     disableDefaultUI: true,
                     zoomControl: true,
                     // Dispatch reads a map; it does not need Street View or the
@@ -482,26 +486,26 @@ export default function LiveMap({
 
     if (status !== 'ready' && status !== 'loading') {
         return (
-            <div className={`${className} grid place-items-center p-6 text-center`} style={{ background: 'var(--c-raised)' }}>
+            <div className={`${className} grid place-items-center bg-raised p-6 text-center`}>
                 <div className="max-w-sm">
-                    <p className="text-[13px] font-medium text-fg">
+                    <p className="text-sm font-medium text-fg">
                         {status === 'no-key' ? 'The map needs an API key.' : 'The map could not load.'}
                     </p>
-                    <p className="mt-2 text-[12px] leading-relaxed text-fg-2">
+                    <p className="mt-1 text-sm text-fg-2">
                         {status === 'no-key' && (
-                            <>Set <span className="font-mono text-fg">VITE_GOOGLE_MAPS_API_KEY</span> for this deployment
-                            and restart. The ride list beside this map works without one.</>
+                            <>Set <span className="font-mono text-xs text-fg">VITE_GOOGLE_MAPS_API_KEY</span> for this deployment
+                            and restart. Everything else on this page works without it.</>
                         )}
                         {status === 'auth' && (
                             <>Google rejected the key. Check that the Maps JavaScript API is enabled, that billing is on,
                             and that this domain is allowed by the key’s referrer restrictions.</>
                         )}
-                        {status === 'error' && 'The Google Maps script did not load. Check the network tab.'}
+                        {status === 'error' && 'The Google Maps script did not load. Check the connection and reload.'}
                     </p>
                 </div>
             </div>
         );
     }
 
-    return <div ref={containerRef} className={className} style={{ background: 'var(--c-raised)' }} />;
+    return <div ref={containerRef} className={`${className} bg-raised`} />;
 }

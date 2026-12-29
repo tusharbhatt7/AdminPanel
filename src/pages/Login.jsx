@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Loader2, ShieldAlert, ArrowLeft } from 'lucide-react';
-import { login, requestPasswordReset, lockoutState, MAX_ATTEMPTS } from '../services/authService';
+import { ArrowLeft, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import BrandMark from '../components/Brand';
+import { Banner, Field, Spinner } from '../components/ui';
+import { login, requestPasswordReset, lockoutState, LOCKOUT_MS, MAX_ATTEMPTS } from '../services/authService';
+import { useNow } from '../lib/useNow';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -11,9 +14,16 @@ export default function Login() {
     const [error, setError] = useState(null);
     const [errorCode, setErrorCode] = useState(null);
     const [mode, setMode] = useState('signin');  // 'signin' | 'reset'
+    const [showPassword, setShowPassword] = useState(false);
     const navigate = useNavigate();
 
+    useEffect(() => { document.title = 'Sign in | FirstCabs Admin'; }, []);
+
+    // Ticks, so the wait counts down and the button comes back by itself. The
+    // clock runs a few seconds behind, hence the cap.
+    const now = useNow();
     const lock = lockoutState(email);
+    const wait = Math.max(1, Math.ceil(Math.min(lock.until - now, LOCKOUT_MS) / 60_000));
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -50,93 +60,92 @@ export default function Login() {
         }
     };
 
-    return (
-        <div className="flex items-center justify-center min-h-screen px-4 bg-canvas">
-            <div className="w-full max-w-sm">
-                <div className="flex items-center gap-2.5 mb-6">
-                    <span className="w-[3px] h-6 rounded-full bg-brand" />
-                    <span className="text-lg font-semibold tracking-tight text-fg">
-                        FirstCabs
-                        <span className="ml-1.5 font-mono text-[10px] font-medium tracking-[0.14em] uppercase text-fg-3">
-                            Admin
-                        </span>
-                    </span>
-                </div>
+    const signingIn = mode === 'signin';
+    const lockedOut = signingIn && lock.locked;
+    const switchTo = (next) => { setMode(next); setError(null); };
 
-                <div className="p-6 panel">
-                    <h1 className="text-base font-semibold text-fg">
-                        {mode === 'signin' ? 'Sign in' : 'Reset your password'}
-                    </h1>
-                    <p className="mt-1 mb-6 text-[13px] text-fg-3">
-                        {mode === 'signin'
-                            ? 'Authorised staff only. Every sign-in is recorded.'
-                            : 'We will email you a link to choose a new password.'}
+    return (
+        <div className="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+            <aside className="relative hidden flex-col justify-between overflow-hidden bg-nav p-12 pb-24 lg:flex">
+                <p className="flex items-center gap-3 text-xl font-semibold text-white"><BrandMark size={40} /> FirstCabs</p>
+                <div className="max-w-[26rem]">
+                    <p className="text-3xl font-semibold text-balance text-white">The control room for every ride, driver and rupee.</p>
+                    <p className="mt-4 text-base text-nav-fg">Live rides, driver approvals, safety alerts and wallets in one place.</p>
+                </div>
+                <span aria-hidden="true" />
+                <div aria-hidden="true" className="checker absolute inset-x-0 bottom-0 h-7" />
+            </aside>
+
+            <main className="flex flex-col justify-center px-5 py-10 sm:px-10">
+                <div className="mx-auto w-full max-w-[23.75rem]">
+                    <p className="mb-10 flex items-center gap-2.5 text-lg font-semibold text-fg lg:hidden">
+                        <BrandMark size={36} /> FirstCabs <span className="text-sm font-normal text-fg-3">Admin</span>
                     </p>
 
-                    {error && (
-                        <div className="flex items-start gap-2 px-3 py-2.5 mb-4 text-[13px] border rounded-lg bg-danger-soft border-danger/30 text-fg-2">
-                            <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-danger" />
-                            <span>
-                                {error}
-                                {errorCode && mode === 'signin' && (
-                                    <span className="block mt-1 font-mono text-[11px] text-fg-3">{errorCode}</span>
-                                )}
-                            </span>
-                        </div>
-                    )}
+                    <h1 className="text-2xl font-semibold text-fg">{signingIn ? 'Sign in' : 'Reset your password'}</h1>
+                    <p className="mt-1 mb-6 text-fg-2">
+                        {signingIn ? 'Authorised staff only. Every sign-in is recorded.' : 'We will email you a link to choose a new password.'}
+                    </p>
 
-                    {mode === 'signin' && lock.remaining < MAX_ATTEMPTS && lock.remaining > 0 && (
-                        <p className="mb-4 -mt-2 text-[12px] text-warn">
-                            {lock.remaining} attempt{lock.remaining === 1 ? '' : 's'} left before this address is locked out.
+                    {lockedOut ? (
+                        <Banner tone="danger" className="mb-5">
+                            Too many failed attempts for this address. Try again in {wait} {wait === 1 ? 'minute' : 'minutes'}.
+                        </Banner>
+                    ) : error && (
+                        <Banner tone="danger" className="mb-5">
+                            {error}
+                            {errorCode && signingIn && <span className="mt-1 block font-mono text-xs text-fg-3">{errorCode}</span>}
+                        </Banner>
+                    )}
+                    {signingIn && lock.remaining < MAX_ATTEMPTS && lock.remaining > 0 && (
+                        <p className="mb-5 text-sm text-warn">
+                            {lock.remaining} {lock.remaining === 1 ? 'attempt' : 'attempts'} left before this address is locked out.
                         </p>
                     )}
 
-                    <form onSubmit={mode === 'signin' ? handleLogin : handleReset} className="flex flex-col gap-4">
-                        <div>
-                            <label htmlFor="login-email" className="field-label">Email address</label>
-                            <input
-                                id="login-email" type="email" autoComplete="username" className="field"
-                                placeholder="you@firstcabs.com" value={email}
-                                onChange={(e) => setEmail(e.target.value)} required
-                            />
-                        </div>
-
-                        {mode === 'signin' && (
-                            <div>
-                                <label htmlFor="login-password" className="field-label">Password</label>
+                    <form onSubmit={signingIn ? handleLogin : handleReset} className="flex flex-col gap-5">
+                        <Field label="Email address" htmlFor="login-email">
+                            <div className="relative">
+                                <Mail className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
                                 <input
-                                    id="login-password" type="password" autoComplete="current-password" className="field"
-                                    placeholder="••••••••" value={password}
-                                    onChange={(e) => setPassword(e.target.value)} required
+                                    id="login-email" type="email" autoComplete="username" className="field h-11 pl-10"
+                                    placeholder="you@firstcabs.com" value={email}
+                                    onChange={(e) => setEmail(e.target.value)} required
                                 />
                             </div>
+                        </Field>
+
+                        {signingIn && (
+                            <Field label="Password" htmlFor="login-password">
+                                <div className="relative">
+                                    <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
+                                    <input
+                                        id="login-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="field h-11 px-10"
+                                        value={password} onChange={(e) => setPassword(e.target.value)} required
+                                    />
+                                    <button
+                                        type="button" onClick={() => setShowPassword((shown) => !shown)} aria-pressed={showPassword} aria-label="Show password"
+                                        className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-md text-fg-3 hover:bg-raised hover:text-fg"
+                                    >
+                                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                    </button>
+                                </div>
+                            </Field>
                         )}
 
-                        <button type="submit" disabled={loading || (mode === 'signin' && lock.locked)} className="w-full mt-1 btn btn-primary">
-                            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                            {loading
-                                ? (mode === 'signin' ? 'Signing in' : 'Sending')
-                                : (mode === 'signin' ? 'Sign in' : 'Send reset link')}
+                        <button type="submit" disabled={loading || lockedOut} className="btn btn-primary btn-lg w-full">
+                            {loading && <Spinner />}
+                            {loading ? (signingIn ? 'Signing in…' : 'Sending…') : (signingIn ? 'Sign in' : 'Send reset link')}
                         </button>
                     </form>
 
-                    <div className="pt-4 mt-4 border-t border-line">
-                        {mode === 'signin' ? (
-                            <button onClick={() => { setMode('reset'); setError(null); }}
-                                className="text-[12px] font-medium text-link hover:underline">
-                                Forgot your password?
-                            </button>
-                        ) : (
-                            <button onClick={() => { setMode('signin'); setError(null); }}
-                                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-link hover:underline">
-                                <ArrowLeft className="w-3 h-3" /> Back to sign in
-                            </button>
-                        )}
-                    </div>
+                    <p className="mt-6 text-center">
+                        {signingIn
+                            ? <button type="button" onClick={() => switchTo('reset')} className="link text-sm">Forgot your password?</button>
+                            : <button type="button" onClick={() => switchTo('signin')} className="link inline-flex items-center gap-1.5 text-sm"><ArrowLeft className="size-4" aria-hidden="true" /> Back to sign in</button>}
+                    </p>
                 </div>
-
-                <p className="mt-4 font-mono text-[10px] text-center text-fg-3">firstcabs-5ef3e</p>
-            </div>
+            </main>
         </div>
     );
 }

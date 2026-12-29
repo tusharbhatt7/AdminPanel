@@ -1,11 +1,43 @@
 import React, { useState, useEffect } from 'react';
 import { collection, getDocs, query, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Search, AlertCircle } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
+import {
+    CopyId, DataTable, DateCell, Empty, LoadError, PageHeader, Pager, Plate, Private, SearchField,
+} from '../components/ui';
+import { given } from '../lib/customers';
 import { formatDateTime, toDate } from '../lib/rideStatus';
-import { looksEncrypted } from '../lib/pii';
+import { usePagination } from '../lib/usePagination';
 
 const money = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
+const sentence = (text) => text && `${String(text)[0].toUpperCase()}${String(text).slice(1)}`;
+
+const METHODS = { upi: 'UPI', emi: 'EMI', netbanking: 'Net banking' };
+const methodOf = (payment) => METHODS[String(payment.paymentMethod).toLowerCase()] ?? sentence(payment.paymentMethod);
+const customerOf = (payment) => given(payment.userName) || given(payment.userEmail);
+
+const Status = ({ payment }) => (
+    <span className={`pill ${payment.status === 'success' ? 'pill-ok' : 'pill-danger'}`}>{sentence(payment.status) || 'Unknown'}</span>
+);
+
+const PaymentId = ({ payment }) => <CopyId id={payment.paymentId || payment.id} label="Copy payment ID" className="text-xs text-fg" />;
+
+const Driver = ({ payment }) => (
+    <div className="flex flex-col items-start gap-1">
+        <Private value={payment.driverName} />
+        <Plate value={payment.vehicleNumber} />
+    </div>
+);
+
+const COLUMNS = [
+    { key: 'id', header: 'Payment ID', cell: (p) => <PaymentId payment={p} /> },
+    { key: 'customer', header: 'Customer', cell: (p) => <Private value={customerOf(p)} /> },
+    { key: 'driver', header: 'Driver', cell: (p) => <Driver payment={p} /> },
+    { key: 'amount', header: 'Amount', num: true, className: 'font-medium', cell: (p) => money(p.amount) },
+    { key: 'method', header: 'Method', cell: (p) => <Private value={methodOf(p)} /> },
+    { key: 'status', header: 'Status', cell: (p) => <Status payment={p} /> },
+    { key: 'when', header: 'When', cell: (p) => <DateCell value={p.createdAt} /> },
+];
 
 export default function Payments() {
     const [state, setState] = useState({ status: 'loading', rows: [] });
@@ -26,7 +58,7 @@ export default function Payments() {
                 if (!cancelled) setState({ status: 'ok', rows });
             } catch (error) {
                 console.error('Payments failed:', error);
-                if (!cancelled) setState({ status: 'error', rows: [] });
+                if (!cancelled) setState({ status: 'error', rows: [], error });
             }
         })();
         return () => { cancelled = true; };
@@ -37,87 +69,43 @@ export default function Payments() {
         ? state.rows.filter((p) => [p.paymentId, p.userName, p.userEmail, p.status, p.paymentMethod, p.rideId]
             .some((f) => f && String(f).toLowerCase().includes(q)))
         : state.rows;
+    const page = usePagination(rows, { resetKey: q });
 
     const total = rows.reduce((a, p) => a + (typeof p.amount === 'number' ? p.amount : 0), 0);
 
     return (
-        <div className="flex flex-col gap-4">
-            <div>
-                <h1 className="text-[20px] font-bold tracking-tight text-fg">Payments</h1>
-                <p className="mt-0.5 text-[13px] text-fg-2">Razorpay transaction ledger.</p>
-            </div>
+        <div className="flex flex-col gap-5">
+            <PageHeader title="Payments">Razorpay transaction ledger.</PageHeader>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative w-full sm:max-w-sm">
-                    <Search className="absolute w-3.5 h-3.5 -translate-y-1/2 left-3 top-1/2 text-fg-3 pointer-events-none" />
-                    <input
-                        type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search payment ID, customer, status…"
-                        className="field pl-8"
-                    />
-                </div>
-                <p className="text-[13px] text-fg-3">
-                    <span className="font-semibold text-fg tabular">{rows.length}</span> payments
-                    <span className="mx-2">·</span>
-                    <span className="font-mono font-semibold text-fg">{money(total)}</span>
-                </p>
-            </div>
-
-            {state.status === 'loading' ? (
-                <div className="flex flex-col gap-2">
-                    {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-12 skeleton" />)}
-                </div>
-            ) : state.status === 'error' ? (
-                <div className="p-6 text-center border rounded-xl bg-surface border-danger/40">
-                    <AlertCircle className="w-6 h-6 mx-auto mb-2 text-danger" />
-                    <p className="text-[13px] text-fg-2">Could not load payments.</p>
-                </div>
-            ) : (
-                <>
-                    <div className="overflow-hidden border rounded-xl bg-surface border-line lift">
-                        <div className="overflow-x-auto">
-                            <table className="tbl">
-                                <thead>
-                                    <tr>
-                                        <th>Payment ID</th><th>Customer</th><th>Driver</th>
-                                        <th className="text-right">Amount</th><th>Method</th><th>Status</th><th>When</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {rows.length === 0 ? (
-                                        <tr><td colSpan={7} className="py-12 text-center text-[13px] text-fg-3">
-                                            No payments match.
-                                        </td></tr>
-                                    ) : rows.map((p) => (
-                                        <tr key={p.id}>
-                                            <td className="font-mono text-[11px] text-fg">{p.paymentId || p.id}</td>
-                                            <td>{p.userName || p.userEmail || '—'}</td>
-                                            <td>
-                                                {p.driverName || <span className="text-fg-3">—</span>}
-                                                {looksEncrypted(p.vehicleNumber)
-                                                    ? <div className="font-mono text-[10px] text-fg-3">encrypted</div>
-                                                    : p.vehicleNumber && <div className="font-mono text-[10px] text-fg-3">{p.vehicleNumber}</div>}
-                                            </td>
-                                            <td className="font-mono text-right text-fg">{money(p.amount)}</td>
-                                            <td className="text-fg-2">{p.paymentMethod || '—'}</td>
-                                            <td>
-                                                <span className={`pill ${p.status === 'success' ? 'pill-ok' : 'pill-danger'}`}>
-                                                    {p.status || 'unknown'}
-                                                </span>
-                                            </td>
-                                            <td className="text-[12px] whitespace-nowrap text-fg-3">{formatDateTime(p.createdAt)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+            {state.status === 'error' ? <LoadError error={state.error} what="Payments" /> : (
+                <section className="card overflow-hidden">
+                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                        <SearchField value={search} onChange={setSearch} placeholder="Search payment ID, customer or status" className="w-full md:max-w-sm" />
+                        {state.status === 'ok' && (
+                            <p className="ml-auto text-sm text-fg-2 max-md:w-full">
+                                <span className="font-semibold text-fg tabular-nums">{money(total)}</span> in {rows.length.toLocaleString('en-IN')} {rows.length === 1 ? 'payment' : 'payments'}
+                            </p>
+                        )}
                     </div>
-
-                    <p className="text-[11px] text-fg-3">
-                        Only {state.rows.length} payment records exist against 65 completed rides — most completed rides
-                        never produced one, and none carry a driverId. See the schema audit.
-                    </p>
-                </>
+                    <DataTable
+                        label="Payments" columns={COLUMNS} rows={page.rows} loading={state.status === 'loading'} minWidth="44rem"
+                        empty={<Empty icon={CreditCard} title="No payments found">{q && 'Try a different search.'}</Empty>} footer={<Pager {...page} />}
+                        card={(p) => (
+                            <div className="flex items-start justify-between gap-4 text-sm">
+                                <div className="min-w-0">
+                                    <p className="font-medium text-fg"><Private value={customerOf(p)} /></p>
+                                    <PaymentId payment={p} />
+                                    <Driver payment={p} />
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
+                                    <p className="font-semibold text-fg tabular-nums">{money(p.amount)}</p>
+                                    <Status payment={p} />
+                                    <p className="text-xs text-fg-3">{p.paymentMethod && `${methodOf(p)}, `}{formatDateTime(p.createdAt)}</p>
+                                </div>
+                            </div>
+                        )}
+                    />
+                </section>
             )}
         </div>
     );

@@ -1,13 +1,40 @@
 import React, { useState, useEffect } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Star, AlertCircle } from 'lucide-react';
+import { Star } from 'lucide-react';
+import {
+    Banner, DataTable, DateCell, Empty, LoadError, PageHeader, Pager, Plate, Private, Stat, StatGrid,
+} from '../components/ui';
 import { formatDateTime } from '../lib/rideStatus';
-import { looksEncrypted } from '../lib/pii';
+import { usePagination } from '../lib/usePagination';
+
+const ratingTone = (rating) => (rating >= 4 ? 'pill-ok' : rating >= 3 ? 'pill-warn' : 'pill-danger');
+
+const Rating = ({ value }) => (
+    <span className={`pill pill-tag ${ratingTone(value)}`}><Star className="size-3 fill-current" aria-hidden="true" /> {value}</span>
+);
+
+const Feedback = ({ review }) => {
+    const text = review.feedback?.trim();
+    return text
+        ? <p className="max-w-[60ch] whitespace-pre-wrap">{text}</p>
+        : <span className="text-fg-3">No comment left</span>;
+};
+
+const fare = (review) => (review.fareAmount ?? null) === null ? <span className="text-fg-3">Not recorded</span> : `₹${review.fareAmount}`;
+
+const COLUMNS = [
+    { key: 'rating', header: 'Rating', cell: (r) => <Rating value={r.rating} /> },
+    { key: 'driver', header: 'Driver', cell: (r) => <Private value={r.driverName} /> },
+    { key: 'vehicle', header: 'Vehicle', cell: (r) => <Plate value={r.vehicleNumber} missing="Not recorded" /> },
+    { key: 'feedback', header: 'Feedback', cell: (r) => <Feedback review={r} /> },
+    { key: 'fare', header: 'Fare', num: true, cell: fare },
+    { key: 'when', header: 'When', cell: (r) => <DateCell value={r.timestamp} /> },
+];
 
 export default function Reviews() {
     const [state, setState] = useState({ status: 'loading', rows: [] });
-    const [minRating, setMinRating] = useState(0);
+    const [maxRating, setMaxRating] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -19,96 +46,68 @@ export default function Reviews() {
                 if (!cancelled) setState({ status: 'ok', rows });
             } catch (error) {
                 console.error('Reviews failed:', error);
-                if (!cancelled) setState({ status: 'error', rows: [] });
+                if (!cancelled) setState({ status: 'error', rows: [], error });
             }
         })();
         return () => { cancelled = true; };
     }, []);
 
-    const rows = minRating ? state.rows.filter((r) => r.rating <= minRating) : state.rows;
+    const loading = state.status === 'loading';
+    const rows = maxRating ? state.rows.filter((r) => r.rating <= maxRating) : state.rows;
+    const page = usePagination(rows, { resetKey: maxRating });
     const avg = state.rows.length
         ? (state.rows.reduce((a, r) => a + (r.rating || 0), 0) / state.rows.length).toFixed(2)
         : null;
     const withFeedback = state.rows.filter((r) => r.feedback && r.feedback.trim()).length;
+    const low = state.rows.filter((r) => r.rating <= 2).length;
 
     return (
-        <div className="flex flex-col gap-4">
-            <div>
-                <h1 className="text-[20px] font-bold tracking-tight text-fg">Reviews</h1>
-                <p className="mt-0.5 text-[13px] text-fg-2">Post-ride ratings and issue reports.</p>
-            </div>
+        <div className="flex flex-col gap-5">
+            <PageHeader title="Reviews">Post-ride ratings and issue reports.</PageHeader>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[
-                    { label: 'Total reviews', value: state.rows.length },
-                    { label: 'Average rating', value: avg ?? '—' },
-                    { label: 'With written feedback', value: withFeedback },
-                    { label: 'Low ratings (≤2)', value: state.rows.filter((r) => r.rating <= 2).length },
-                ].map((s) => (
-                    <div key={s.label} className="p-3 border rounded-xl bg-surface border-line lift">
-                        <p className="text-[20px] font-bold leading-none text-fg tabular">{s.value}</p>
-                        <p className="mt-1.5 text-[11px] text-fg-3">{s.label}</p>
-                    </div>
-                ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-                <label htmlFor="min-rating" className="text-[12px] text-fg-3">Show</label>
-                <select id="min-rating" value={minRating} onChange={(e) => setMinRating(Number(e.target.value))} className="field w-auto">
-                    <option value={0}>All reviews</option>
-                    <option value={2}>Low ratings only (≤2)</option>
-                    <option value={3}>3 stars and below</option>
-                </select>
-            </div>
-
-            {state.status === 'loading' ? (
-                <div className="flex flex-col gap-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 skeleton" />)}</div>
-            ) : state.status === 'error' ? (
-                <div className="p-6 text-center border rounded-xl bg-surface border-danger/40">
-                    <AlertCircle className="w-6 h-6 mx-auto mb-2 text-danger" />
-                    <p className="text-[13px] text-fg-2">Could not load reviews.</p>
-                </div>
-            ) : (
+            {state.status === 'error' ? <LoadError error={state.error} what="Reviews" /> : (
                 <>
-                    <div className="overflow-hidden border rounded-xl bg-surface border-line lift">
-                        <div className="overflow-x-auto">
-                            <table className="tbl">
-                                <thead>
-                                    <tr><th>Rating</th><th>Driver</th><th>Vehicle</th><th>Feedback</th><th className="text-right">Fare</th><th>When</th></tr>
-                                </thead>
-                                <tbody>
-                                    {rows.length === 0 ? (
-                                        <tr><td colSpan={6} className="py-12 text-center text-[13px] text-fg-3">No reviews match.</td></tr>
-                                    ) : rows.map((r) => (
-                                        <tr key={r.id}>
-                                            <td>
-                                                <span className={`pill ${r.rating >= 4 ? 'pill-ok' : r.rating >= 3 ? 'pill-warn' : 'pill-danger'}`}>
-                                                    <Star className="w-3 h-3" /> {r.rating}
-                                                </span>
-                                            </td>
-                                            <td className="text-fg">{r.driverName || '—'}</td>
-                                            <td>
-                                                {looksEncrypted(r.vehicleNumber)
-                                                    ? <span className="font-mono text-[10px] text-fg-3">encrypted</span>
-                                                    : <span className="font-mono text-[11px]">{r.vehicleNumber || '—'}</span>}
-                                            </td>
-                                            <td className="text-fg-2">
-                                                {r.feedback?.trim() || <span className="text-fg-3 italic">no comment left</span>}
-                                            </td>
-                                            <td className="font-mono text-right">₹{r.fareAmount ?? '—'}</td>
-                                            <td className="text-[12px] whitespace-nowrap text-fg-3">{formatDateTime(r.timestamp)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                    <StatGrid>
+                        <Stat label="Total reviews" loading={loading} value={state.rows.length.toLocaleString('en-IN')} />
+                        <Stat label="Average rating" loading={loading} value={avg ?? 'None'} note={avg && 'Out of 5'} />
+                        <Stat label="With written feedback" loading={loading} value={withFeedback.toLocaleString('en-IN')} />
+                        <Stat label="Low ratings" loading={loading} value={low.toLocaleString('en-IN')} note="2 stars and below" />
+                    </StatGrid>
+
+                    <section className="card overflow-hidden">
+                        <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                            <select aria-label="Show" value={maxRating} onChange={(e) => setMaxRating(Number(e.target.value))} className="field w-auto max-sm:w-full">
+                                <option value={0}>All reviews</option>
+                                <option value={2}>2 stars and below</option>
+                                <option value={3}>3 stars and below</option>
+                            </select>
+                            {!loading && (
+                                <p className="ml-auto text-sm text-fg-2 max-sm:w-full">
+                                    <span className="font-semibold text-fg tabular-nums">{rows.length.toLocaleString('en-IN')}</span> {rows.length === 1 ? 'review' : 'reviews'}
+                                </p>
+                            )}
                         </div>
-                    </div>
+                        <DataTable
+                            label="Reviews" columns={COLUMNS} rows={page.rows} loading={loading} minWidth="44rem"
+                            empty={<Empty icon={Star} title={maxRating ? 'No reviews that low' : 'No reviews yet'} />} footer={<Pager {...page} />}
+                            card={(r) => (
+                                <div className="flex flex-col gap-2 text-sm">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <p className="flex flex-wrap items-center gap-2 font-medium text-fg"><Private value={r.driverName} /> <Plate value={r.vehicleNumber} /></p>
+                                        <Rating value={r.rating} />
+                                    </div>
+                                    <Feedback review={r} />
+                                    <p className="text-xs text-fg-3">{(r.fareAmount ?? null) !== null && `₹${r.fareAmount}, `}{formatDateTime(r.timestamp)}</p>
+                                </div>
+                            )}
+                        />
+                    </section>
 
                     {withFeedback === 0 && state.rows.length > 0 && (
-                        <p className="text-[11px] text-fg-3">
-                            Every review has an empty feedback field and an empty issues array — the rider app appears not to
+                        <Banner tone="neutral">
+                            Every review has an empty feedback field and an empty issues list. The rider app appears not to
                             collect them, so there is nothing for a safety workflow to act on yet.
-                        </p>
+                        </Banner>
                     )}
                 </>
             )}

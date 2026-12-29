@@ -1,84 +1,48 @@
 import React from 'react';
-import { Car, Bike, Truck, Package, User } from 'lucide-react';
-import { toneBgSoft, toneText, toneDot } from '../lib/tones';
+import { Check, X } from 'lucide-react';
+import { rideTimeline } from '../lib/activeRides';
+import { formatCompact, toDate } from '../lib/rideStatus';
 
-/** Shared pieces of the Active Rides screen, shaped to the dispatch mockups. */
+/** Small pieces shared by every screen that shows a ride. Each takes a ride from normaliseRide. */
 
-/**
- * The pill from the mockups: a soft-tinted capsule with a leading dot.
- *
- * Deliberately not the panel's `.pill`, which is uppercase mono and reads as a
- * data tag. Here the chip is the headline of the row — "Location Not Updating"
- * has to be legible at a glance from across a desk, so it stays sentence case
- * at a readable size.
- */
-export const StatusChip = ({ label, tone = 'neutral', size = 'md' }) => (
-    <span
-        className={`inline-flex items-center gap-1.5 rounded-full font-semibold whitespace-nowrap
-            ${toneBgSoft(tone)} ${toneText(tone)}
-            ${size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]'}`}
-    >
-        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${toneDot(tone)}`} />
-        {label}
+/** "Saket to Cyber Hub" on one line. Each end shortens on its own, so both stay readable. */
+export const RouteLine = ({ ride }) => (
+    <span className="flex min-w-0 gap-[0.35em]">
+        <span className="min-w-0 truncate">{ride.pickup.address ?? 'Pickup not recorded'}</span>
+        <span className="shrink-0 text-fg-3">to</span>
+        <span className="min-w-0 truncate">{ride.destination.address ?? 'drop not recorded'}</span>
     </span>
 );
 
-const initials = (name) => {
-    if (!name) return null;
-    const parts = name.trim().split(/\s+/).slice(0, 2);
-    return parts.map((p) => p[0]?.toUpperCase()).join('') || null;
-};
+/** What has happened on a ride, in order. */
+export function RideTimeline({ ride }) {
+    const steps = rideTimeline(ride).map((step) => ({ ...step, time: toDate(step.at) }));
+    // A gap before a step that did happen was never written down; one after
+    // the last step is still to come.
+    const last = steps.findLastIndex((step) => step.time);
 
-/**
- * A person.
- *
- * The mockups show photographs. Rides carry `driverPhotoUrl`, so a driver's
- * picture is shown when one exists; customers have no photo field anywhere, so
- * they fall back to initials. Initials are derived from the name that is
- * already on screen — not a stand-in for data we do not have.
- */
-export const Avatar = ({ name, src, size = 40 }) => {
-    const text = initials(name);
-    return src ? (
-        <img
-            src={src} alt="" width={size} height={size}
-            className="object-cover rounded-full shrink-0 bg-raised"
-            style={{ width: size, height: size }}
-        />
-    ) : (
-        <span
-            className="grid font-semibold rounded-full shrink-0 place-items-center bg-raised text-fg-2"
-            style={{ width: size, height: size, fontSize: size * 0.34 }}
-        >
-            {text ?? <User className="w-1/2 h-1/2 text-fg-3" />}
-        </span>
-    );
-};
-
-// Kept as a key lookup rather than a function returning a component. Both
-// render the same glyph, but a function whose return value goes straight into
-// JSX reads as a component factory — React would treat each call as a new
-// component type and remount the icon on every render.
-const VEHICLE_ICON = { bike: Bike, auto: Truck, parcel: Package, car: Car };
-
-const VEHICLE_PATTERNS = [
-    [/bike|2w|moto|scooter/i, 'bike'],
-    [/auto|3w|rick/i, 'auto'],
-    [/parcel|courier|delivery/i, 'parcel'],
-];
-
-const vehicleKey = (vehicleType) =>
-    VEHICLE_PATTERNS.find(([re]) => re.test(vehicleType ?? ''))?.[1] ?? 'car';
-
-/** Vehicle glyph in a soft disc, as drawn beside the plate in the mockups. */
-export const VehicleBadge = ({ vehicleType, size = 36 }) => {
-    const Icon = VEHICLE_ICON[vehicleKey(vehicleType)];
     return (
-        <span
-            className="grid rounded-full shrink-0 place-items-center bg-raised text-fg-2"
-            style={{ width: size, height: size }}
-        >
-            <Icon className="w-1/2 h-1/2" />
-        </span>
+        <ol className="flex flex-col gap-3">
+            {steps.map((step, i) => {
+                const cancelled = step.tone === 'danger';
+                const Icon = cancelled ? X : Check;
+                return (
+                    <li key={step.key} className="flex items-center gap-2.5 text-sm">
+                        <span
+                            aria-hidden="true"
+                            className={`grid size-[1.125rem] shrink-0 place-items-center rounded-full ${
+                                cancelled ? 'bg-danger text-surface' : step.time ? 'bg-ok text-surface' : 'border border-line-strong'
+                            }`}
+                        >
+                            {(cancelled || step.time) && <Icon className="size-3" strokeWidth={3} />}
+                        </span>
+                        <span className={step.time || cancelled ? 'text-fg' : 'text-fg-3'}>{step.label}</span>
+                        <span className="ml-auto text-xs whitespace-nowrap text-fg-3 tabular-nums">
+                            {step.time ? formatCompact(step.time) : i < last || cancelled ? 'Not recorded' : 'Not yet'}
+                        </span>
+                    </li>
+                );
+            })}
+        </ol>
     );
-};
+}

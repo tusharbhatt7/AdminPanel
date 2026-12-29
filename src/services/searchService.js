@@ -2,6 +2,8 @@ import { collection, doc, getDoc, getDocs, query, orderBy, limit } from 'firebas
 import { db } from '../firebase';
 import { plainOrNull } from '../lib/pii';
 import { shortRideId } from '../lib/activeRides';
+import { statusLabel } from '../lib/rideStatus';
+import { given } from '../lib/customers';
 
 /**
  * One search box that resolves to a record.
@@ -142,8 +144,8 @@ const rideResult = (r, why = null) => ({
     kind: 'ride',
     id: r.id,
     title: shortRideId(r.id),
-    subtitle: [plainOrNull(r.userName) || plainOrNull(r.userEmail), plainOrNull(r.driverName), r.status].filter(Boolean).join(' · '),
-    detail: [r.pickupAddress, r.destinationAddress ?? r.destAddress].filter(Boolean).join(' → '),
+    subtitle: [plainOrNull(r.userName) || plainOrNull(r.userEmail), plainOrNull(r.driverName), statusLabel(r.status)].filter(Boolean).join(', '),
+    detail: [r.pickupAddress, r.destinationAddress ?? r.destAddress].filter(Boolean).join(' to '),
     path: `/rides?ride=${r.id}`,
     why,
 });
@@ -152,7 +154,7 @@ const driverResult = (d, why = null) => ({
     kind: 'driver',
     id: d.id,
     title: plainOrNull(d.name) || 'Unnamed driver',
-    subtitle: [plainOrNull(d.phone), plainOrNull(d.vehicleNumber), d.isApproved ? 'approved' : 'pending'].filter(Boolean).join(' · '),
+    subtitle: [plainOrNull(d.phone), plainOrNull(d.vehicleNumber), d.isApproved ? 'Approved' : 'Not approved'].filter(Boolean).join(', '),
     path: `/drivers?driver=${d.id}`,
     why,
 });
@@ -160,8 +162,8 @@ const driverResult = (d, why = null) => ({
 const customerResult = (c, why = null) => ({
     kind: 'customer',
     id: c.id,
-    title: plainOrNull(c.name) || 'Unnamed customer',
-    subtitle: [plainOrNull(c.phone), plainOrNull(c.email)].filter(Boolean).join(' · '),
+    title: given(plainOrNull(c.name)) || 'Unnamed customer',
+    subtitle: [given(plainOrNull(c.phone)), given(plainOrNull(c.email))].filter(Boolean).join(', '),
     path: `/customers?customer=${c.id}`,
     why,
 });
