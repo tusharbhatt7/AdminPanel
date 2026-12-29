@@ -148,7 +148,26 @@ export const login = async (rawEmail, password) => {
             ?? 'Sign-in failed. Please try again or contact a superuser.', code);
     }
 
-    const profile = await fetchProfile(credential.user.uid);
+    // The password was accepted by this point. A failure here is a server-side
+    // access fault, most often a rules deploy without the admin_users block, so
+    // say that rather than sending the person off to reset a correct password.
+    let profile;
+    try {
+        profile = await fetchProfile(credential.user.uid);
+    } catch (error) {
+        const code = error?.code ? `firestore/${error.code}` : 'unknown';
+        console.error('[auth] role record unreadable after sign-in:', code, error?.message);
+        await signOut(auth);
+        throw new AuthError(
+            'role-unreadable',
+            error?.code === 'permission-denied'
+                ? 'Your password is correct, but the database refused to load your panel role. '
+                    + 'Do not reset the password: the live Firestore rules need to be checked.'
+                : 'Your password is correct, but your panel role could not be loaded. '
+                    + 'Check your connection and try again.',
+            code,
+        );
+    }
 
     // An account with no role record, or a deactivated one, is not allowed in —
     // even though Firebase Auth accepted the password.
@@ -173,11 +192,16 @@ export const login = async (rawEmail, password) => {
 
     clearFailures(email);
 
-    await setDoc(
-        doc(db, 'admin_users', credential.user.uid),
-        { lastLoginAt: serverTimestamp() },
-        { merge: true },
-    );
+    // Only a "last seen" stamp; failing to write it must not block a sign-in.
+    try {
+        await setDoc(
+            doc(db, 'admin_users', credential.user.uid),
+            { lastLoginAt: serverTimestamp() },
+            { merge: true },
+        );
+    } catch (error) {
+        console.warn('[auth] could not stamp lastLoginAt:', error?.code);
+    }
 
     await recordAudit({
         actor: { uid: credential.user.uid, email, role: profile.role },
