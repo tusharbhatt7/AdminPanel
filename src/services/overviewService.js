@@ -15,11 +15,14 @@ const changeVs = (current, previous) => {
     return Math.round(((current - previous) / previous) * 100);
 };
 
-const safeAll = async (name) => {
+// A collection that cannot be read is named in `unread`, so the page can say its
+// figures are missing instead of showing them as a genuine zero.
+const safeAll = async (name, label, unread) => {
     try {
         return (await getDocs(collection(db, name))).docs.map((d) => ({ id: d.id, ...d.data() }));
     } catch (error) {
         console.error(`Could not read ${name}:`, error);
+        unread.push(label);
         return [];
     }
 };
@@ -34,9 +37,10 @@ const safeAll = async (name) => {
  * Cloud Function.
  */
 export const fetchOverview = async (periodDays = 30) => {
+    const unread = [];
     const [rides, drivers, users, payments, ratings] = await Promise.all([
-        safeAll('ride_requests'), safeAll('drivers'), safeAll('users'),
-        safeAll('payments'), safeAll('ratings'),
+        safeAll('ride_requests', 'rides', unread), safeAll('drivers', 'drivers', unread), safeAll('users', 'customers', unread),
+        safeAll('payments', 'payments', unread), safeAll('ratings', 'reviews', unread),
     ]);
 
     const now = Date.now();
@@ -125,7 +129,7 @@ export const fetchOverview = async (periodDays = 30) => {
         { key: 'stalled', tone: 'warn', count: stalledRides, label: 'rides stuck in an active status', to: '/rides?status=active' },
         { key: 'low-ratings', tone: 'warn', count: lowRatings, label: 'low-rating reviews', to: '/reviews' },
         { key: 'failed-payments', tone: 'danger', count: failedPayments, label: 'payments not marked successful', to: '/payments' },
-        { key: 'suspended', tone: 'info', count: driverBreakdown.suspended, label: 'drivers currently suspended', to: '/drivers' },
+        { key: 'suspended', tone: 'info', count: driverBreakdown.suspended, label: 'drivers currently suspended', to: '/drivers?preset=suspended' },
     ].filter((a) => a.count > 0);
 
     // ── Recent activity tables ───────────────────────────────────────────────
@@ -134,6 +138,7 @@ export const fetchOverview = async (periodDays = 30) => {
         .slice(0, n);
 
     return {
+        unread,
         kpis,
         days,
         driverBreakdown,

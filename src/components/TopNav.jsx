@@ -1,25 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Search, Bell, ChevronDown, AlertCircle, Menu, Sun, Moon, Calendar } from 'lucide-react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Search, Bell, ChevronDown, Menu as MenuIcon, PanelLeft, Sun, Moon, LogOut, CheckCircle2 } from 'lucide-react';
+import BrandMark from './Brand';
+import { Avatar, Menu } from './ui';
+import { logout } from '../services/authService';
 import { getTheme, applyTheme } from '../lib/theme';
-import { PERIODS } from '../lib/periods';
+import { plainOrNull } from '../lib/pii';
 import { ROLE_LABELS } from '../lib/roles';
 
-export default function TopNav({ toggleSidebar, currentUser, profile, role, pendingDrivers = [], period, onPeriodChange }) {
-    const [showNotifications, setShowNotifications] = useState(false);
-    const [theme, setThemeState] = useState(getTheme);
-    const notificationRef = useRef(null);
-    const navigate = useNavigate();
+const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (notificationRef.current && !notificationRef.current.contains(event.target)) {
-                setShowNotifications(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+const ICON_BUTTON = 'btn btn-ghost btn-icon [&>svg]:size-[1.125rem]';
+
+export default function TopNav({ onToggleNav, navExpanded, onOpenPalette, currentUser, profile, role, actor, pendingDrivers = [] }) {
+    const navigate = useNavigate();
+    const [theme, setThemeState] = useState(getTheme);
 
     const toggleTheme = () => {
         const next = theme === 'dark' ? 'light' : 'dark';
@@ -27,127 +23,135 @@ export default function TopNav({ toggleSidebar, currentUser, profile, role, pend
         setThemeState(next);
     };
 
+    const signOut = async () => {
+        try {
+            await logout(actor);
+            toast.success('Signed out');
+        } catch (error) {
+            toast.error('Could not sign you out');
+            console.error(error);
+        }
+    };
+
+    const name = profile?.name || currentUser?.email?.split('@')[0] || 'Admin';
+    const roleName = ROLE_LABELS[role] || 'No role';
+    const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+    const ThemeIcon = theme === 'dark' ? Sun : Moon;
+
     return (
-        <header className="relative z-20 flex items-center gap-3 px-4 border-b h-14 sm:px-6 bg-surface border-line shrink-0">
+        <header className="flex h-[3.75rem] shrink-0 items-center gap-2 border-b border-line bg-surface px-2 sm:gap-3 sm:px-4 lg:pr-6">
             <button
-                onClick={toggleSidebar}
-                aria-label="Open navigation"
-                className="p-2 -ml-1 transition-colors rounded-md text-fg-3 hover:text-fg hover:bg-raised lg:hidden shrink-0"
+                type="button" onClick={onToggleNav} aria-expanded={navExpanded}
+                aria-label={navExpanded ? 'Hide navigation' : 'Show navigation'} className={ICON_BUTTON}
             >
-                <Menu className="w-4 h-4" />
+                <MenuIcon className="lg:hidden" />
+                <PanelLeft className="max-lg:hidden" />
             </button>
 
-            {/* Search */}
-            <div className="relative flex-1 max-w-md">
-                <Search className="absolute w-4 h-4 -translate-y-1/2 pointer-events-none left-3 top-1/2 text-fg-3" />
+            <div className="mr-auto flex items-center gap-2.5 sm:hidden">
+                <BrandMark size={28} />
+                <span className="text-md font-semibold">FirstCabs</span>
+            </div>
+
+            {/* Enter filters the ride list. ⌘K opens the palette, which resolves
+                a pasted id, phone or plate to the record itself. */}
+            <div className="relative hidden max-w-[27.5rem] flex-1 sm:block">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
                 <input
-                    id="global-search"
-                    type="search"
-                    placeholder="Search rides…  (press ⌘K to jump anywhere)"
-                    // Enter still filters the ride list, which now actually
-                    // reads ?q=. ⌘K opens the palette, which resolves a pasted
-                    // id, phone or plate to the record itself.
+                    id="global-search" type="search" placeholder="Search rides" aria-label="Search rides" autoComplete="off"
                     onKeyDown={(e) => {
                         const q = e.currentTarget.value.trim();
                         if (e.key === 'Enter' && q) navigate(`/rides?q=${encodeURIComponent(q)}`);
                     }}
-                    className="w-full py-2 pl-9 pr-3 text-[13px] rounded-lg bg-raised text-fg border border-line
-                               placeholder:text-fg-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    className="field pr-20 pl-9"
                 />
+                <button
+                    type="button" onClick={onOpenPalette} aria-label="Jump to a page or a record" title="Jump to a page or a record"
+                    className="tap absolute top-1/2 right-1.5 h-6 -translate-y-1/2 rounded-md border border-line-strong bg-raised px-1.5 text-2xs font-medium text-fg-2 hover:text-fg"
+                >
+                    {SHORTCUT}
+                </button>
             </div>
 
-            <div className="flex items-center gap-2 ml-auto shrink-0">
-                {/* Period */}
-                <div className="relative hidden sm:block">
-                    <Calendar className="absolute w-3.5 h-3.5 -translate-y-1/2 pointer-events-none left-2.5 top-1/2 text-fg-3" />
-                    <select
-                        id="period"
-                        value={period}
-                        onChange={(e) => onPeriodChange(Number(e.target.value))}
-                        aria-label="Reporting period"
-                        className="py-2 pl-8 pr-7 text-[13px] rounded-lg bg-surface text-fg border border-line
-                                   focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 appearance-none"
-                    >
-                        {PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}
-                    </select>
-                    <ChevronDown className="absolute w-3.5 h-3.5 -translate-y-1/2 pointer-events-none right-2.5 top-1/2 text-fg-3" />
-                </div>
+            <div className="flex items-center gap-0.5 sm:ml-auto sm:gap-1">
+                <button type="button" onClick={onOpenPalette} aria-label="Search" className={`${ICON_BUTTON} sm:hidden`}><Search /></button>
 
-                <button
-                    onClick={toggleTheme}
-                    title={theme === 'dark' ? 'Switch to light' : 'Switch to dark'}
-                    aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                    className="p-2 transition-colors rounded-lg text-fg-3 hover:text-fg hover:bg-raised"
-                >
-                    {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                <button type="button" onClick={toggleTheme} title={themeLabel} aria-label={themeLabel} className={`${ICON_BUTTON} max-sm:hidden`}>
+                    <ThemeIcon />
                 </button>
 
-                {/* Notifications */}
-                <div className="relative" ref={notificationRef}>
-                    <button
-                        onClick={(e) => { e.stopPropagation(); setShowNotifications(!showNotifications); }}
-                        aria-label={`${pendingDrivers.length} drivers pending approval`}
-                        className="relative p-2 transition-colors rounded-lg text-fg-3 hover:text-fg hover:bg-raised"
-                    >
-                        <Bell className="w-4 h-4" />
-                        {pendingDrivers.length > 0 && (
-                            <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[16px] h-4 px-1
-                                             text-[9px] font-bold text-white rounded-full bg-danger">
-                                {pendingDrivers.length}
-                            </span>
-                        )}
-                    </button>
-
-                    {showNotifications && (
-                        <div className="absolute right-0 mt-2 overflow-hidden border rounded-xl w-80 bg-surface border-line shadow-2xl">
-                            <div className="flex items-center justify-between px-4 py-2.5 border-b bg-raised border-line">
-                                <h3 className="text-[13px] font-semibold text-fg">Pending approval</h3>
-                                {pendingDrivers.length > 0 && <span className="pill pill-warn">{pendingDrivers.length} new</span>}
-                            </div>
-                            <div className="overflow-y-auto max-h-80">
-                                {pendingDrivers.length === 0 ? (
-                                    <div className="p-6 text-center">
-                                        <Bell className="w-6 h-6 mx-auto mb-2 text-fg-3 opacity-40" />
-                                        <p className="text-[13px] text-fg-3">Nothing waiting on you</p>
-                                    </div>
-                                ) : pendingDrivers.map((driver) => (
-                                    <button
-                                        key={driver.id}
-                                        onClick={() => {
-                                            setShowNotifications(false);
-                                            navigate('/drivers', { state: { selectedDriverId: driver.id } });
-                                        }}
-                                        className="flex items-start w-full gap-2.5 px-4 py-2.5 text-left border-b border-line/60 last:border-b-0 hover:bg-raised transition-colors"
-                                    >
-                                        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-warn" />
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-[13px] font-medium truncate text-fg">
-                                                {driver.name || driver.email || 'Unknown driver'}
-                                            </p>
-                                            <p className="text-xs truncate text-fg-3">Awaiting document review</p>
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+                <Menu
+                    label="Drivers waiting for approval" className="w-80 max-w-[calc(100vw-1rem)]"
+                    trigger={(props) => (
+                        <button
+                            {...props} className={`${ICON_BUTTON} relative`} title="Drivers waiting for approval"
+                            aria-label={`${pendingDrivers.length} ${pendingDrivers.length === 1 ? 'driver' : 'drivers'} waiting for approval`}
+                        >
+                            <Bell />
+                            {pendingDrivers.length > 0 && (
+                                <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-alarm px-1 text-center text-[0.65625rem] leading-4 font-semibold text-white tabular-nums">
+                                    {pendingDrivers.length > 99 ? '99+' : pendingDrivers.length}
+                                </span>
+                            )}
+                        </button>
                     )}
-                </div>
+                >
+                    {(close) => (
+                        <>
+                            <p className="flex items-center justify-between gap-2 px-2.5 pt-2 pb-1.5 text-sm font-semibold">
+                                Waiting for approval
+                                {pendingDrivers.length > 0 && <span className="font-normal text-fg-3 tabular-nums">{pendingDrivers.length}</span>}
+                            </p>
+                            {pendingDrivers.length === 0 ? (
+                                <p className="flex items-center gap-2 px-2.5 pt-1 pb-3 text-sm text-fg-2">
+                                    <CheckCircle2 className="size-4 text-ok" /> No drivers are waiting.
+                                </p>
+                            ) : pendingDrivers.map((driver) => (
+                                <button
+                                    key={driver.id} type="button" className="menu-item"
+                                    onClick={() => { close(); navigate('/drivers', { state: { selectedDriverId: driver.id } }); }}
+                                >
+                                    <Avatar name={plainOrNull(driver.name)} size={32} />
+                                    <span className="min-w-0">
+                                        <span className="block truncate font-medium">{plainOrNull(driver.name) || plainOrNull(driver.email) || 'Unknown driver'}</span>
+                                        <span className="block text-xs text-fg-3">Documents to review</span>
+                                    </span>
+                                </button>
+                            ))}
+                        </>
+                    )}
+                </Menu>
 
-                {/* Account */}
-                <div className="flex items-center gap-2 pl-2 ml-1 border-l border-line">
-                    <div className="flex items-center justify-center w-8 h-8 text-[11px] font-bold rounded-full bg-brand-soft text-brand-strong shrink-0">
-                        {currentUser?.email ? currentUser.email.slice(0, 2).toUpperCase() : 'AD'}
-                    </div>
-                    <span className="hidden sm:block">
-                        <span className="block text-[13px] font-medium leading-tight text-fg">
-                            {profile?.name || currentUser?.email?.split('@')[0] || 'Admin'}
-                        </span>
-                        <span className="block font-mono text-[10px] leading-tight text-fg-3">
-                            {ROLE_LABELS[role] || 'no role'}
-                        </span>
-                    </span>
-                    <ChevronDown className="hidden w-3.5 h-3.5 text-fg-3 sm:inline" />
-                </div>
+                <Menu
+                    label="Your account" className="w-60"
+                    trigger={(props) => (
+                        <button
+                            {...props} aria-label={`Your account, ${name}`}
+                            className="flex h-11 items-center gap-2.5 rounded-lg px-1.5 text-left hover:bg-raised sm:ml-1 sm:px-2"
+                        >
+                            <Avatar name={name} size={32} className="bg-brand-soft text-brand-ink" />
+                            <span className="hidden max-w-40 md:block">
+                                <span className="block truncate text-sm leading-[1.125rem] font-medium">{name}</span>
+                                <span className="block truncate text-xs leading-4 text-fg-3">{roleName}</span>
+                            </span>
+                            <ChevronDown className="hidden size-4 text-fg-3 md:block" />
+                        </button>
+                    )}
+                >
+                    {(close) => (
+                        <>
+                            <div className="border-b border-line px-2.5 pt-1.5 pb-2.5">
+                                <p className="truncate text-sm font-medium">{name}</p>
+                                <p className="truncate text-xs text-fg-3">{currentUser?.email}</p>
+                                <p className="text-xs text-fg-3">{roleName}</p>
+                            </div>
+                            <div className="pt-1">
+                                <button type="button" className="menu-item" onClick={() => { toggleTheme(); close(); }}><ThemeIcon /> {themeLabel}</button>
+                                <button type="button" className="menu-item" onClick={() => { close(); signOut(); }}><LogOut /> Sign out</button>
+                            </div>
+                        </>
+                    )}
+                </Menu>
             </div>
         </header>
     );

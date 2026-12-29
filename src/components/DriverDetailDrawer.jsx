@@ -1,488 +1,315 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, Maximize2, ImageOff } from 'lucide-react';
 import { formatRupees } from '../lib/wallet';
+import { looksEncrypted } from '../lib/pii';
+import { formatDateTime, toDate } from '../lib/rideStatus';
 import { useLiveDriver } from '../lib/useLiveDriver';
+import { useDiscardGuard } from '../lib/useDiscardGuard';
 import RideAccessControl from './RideAccessControl';
-import { X, Save, User, Mail, Phone, Car, CircleDot, Image as ImageIcon, FileText, ShieldCheck, Clock, CheckCircle2, AlertCircle, Calendar, CreditCard, Activity, Award } from 'lucide-react';
+import { Avatar, Banner, ConfirmDialog, CopyId, Drawer, Fact, Field, Lightbox, Plate, Spinner, Tabs } from './ui';
 
-export default function DriverDetailDrawer({ isOpen, onClose, driver, onSave, isSaving , canEdit = true }) {
-    const [formData, setFormData] = useState({});
-    const [activeTab, setActiveTab] = useState('profile');
-    const [isVisible, setIsVisible] = useState(false);
-    const [shouldRender, setShouldRender] = useState(false);
-    const [lightboxImg, setLightboxImg] = useState(null);
-    // The drawer's own driver is whatever the list loaded; ride access must show
-    // the value now, since the Low Balance screen can change it too.
-    const { driver: liveDriver } = useLiveDriver(isOpen ? driver?.id : null);
+const DOCUMENTS = [
+    { name: 'selfie', title: 'Selfie' },
+    { name: 'idFront', title: 'ID, front' },
+    { name: 'idBack', title: 'ID, back' },
+    { name: 'licenseFront', title: 'Driving licence, front' },
+    { name: 'licenseBack', title: 'Driving licence, back' },
+    { name: 'rcBook', title: 'Vehicle RC book' },
+];
 
-    useEffect(() => {
-        if (isOpen) {
-            setShouldRender(true);
-            const timer = setTimeout(() => setIsVisible(true), 10);
-            return () => clearTimeout(timer);
-        } else {
-            setIsVisible(false);
-            const timer = setTimeout(() => setShouldRender(false), 300);
-            return () => clearTimeout(timer);
-        }
-    }, [isOpen]);
+const DOCUMENT_STATUS = { pending: 'Pending', verified: 'Verified', rejected: 'Rejected' };
+const DOCUMENT_TONE = { pending: 'warn', verified: 'ok', rejected: 'danger' };
 
-    useEffect(() => {
-        if (driver && isOpen) {
-            setFormData({
-                name: driver.name || '',
-                email: driver.email || '',
-                phone: driver.phone || '',
-                gender: driver.gender || '',
-                dob: driver.dateOfBirth || driver.dob || '',
-                vehicleType: driver.vehicleType || '',
-                selectedService: driver.selectedService || '',
-                status: driver.status || 'Offline',
-                // walletBalance and totalEarnings are deliberately absent: they are
-                // rendered read-only above and must never travel in this form's payload.
-                selfieUrl: driver.selfieUrl || driver.profileImageUrl || '',
-                idFrontUrl: driver.idFrontUrl || driver.idFrontImageUrl || '',
-                idBackUrl: driver.idBackUrl || driver.idBackImageUrl || '',
-                licenseFrontUrl: driver.licenseFrontUrl || driver.licenseImageUrl || '',
-                licenseBackUrl: driver.licenseBackUrl || '',
-                rcBookUrl: driver.rcBookUrl || '',
-                selfieStatus: driver.selfieStatus || 'pending',
-                idFrontStatus: driver.idFrontStatus || 'pending',
-                idBackStatus: driver.idBackStatus || 'pending',
-                licenseFrontStatus: driver.licenseFrontStatus || 'pending',
-                licenseBackStatus: driver.licenseBackStatus || 'pending',
-                rcBookStatus: driver.rcBookStatus || 'pending',
-                selfieReason: driver.selfieReason || '',
-                idFrontReason: driver.idFrontReason || '',
-                idBackReason: driver.idBackReason || '',
-                licenseFrontReason: driver.licenseFrontReason || '',
-                licenseBackReason: driver.licenseBackReason || '',
-                rcBookReason: driver.rcBookReason || '',
-            });
-            setActiveTab('profile'); // Reset to first tab on open
-        }
-    }, [driver, isOpen]);
+const VEHICLES = [['bike', 'Bike (2W)'], ['auto', 'Auto (3W)'], ['sedan', 'Cab Sedan'], ['suv', 'Cab SUV'], ['mini', 'Cab Mini']];
+const GENDERS = [['Male', 'Male'], ['Female', 'Female'], ['Other', 'Other']];
+const STATUSES = [['Online', 'Online'], ['Offline', 'Offline'], ['Blocked', 'Blocked']];
 
-    // To ensure the slide-in animation plays, we conditionally render based on shouldRender state
-    if (!shouldRender) return null;
+const servicePrefix = (vehicleType) => {
+    const v = (vehicleType || '').toLowerCase();
+    if (v === '2w' || v === 'bike') return 'bike';
+    if (v === '3w' || v === 'auto') return 'auto';
+    if (v === 'sedan') return 'cabs_sedan';
+    if (v === 'suv') return 'cabs_suv';
+    if (v === 'mini' || v === 'hatchback') return 'cabs_mini';
+    if (v === '4w') return 'cabs_sedan';
+    return '';
+};
 
-    const handleChange = (e) => {
-        const { name, value, type } = e.target;
-        setFormData((prev) => ({
-            ...prev,
-            [name]: type === 'number' ? Number(value) : value,
-        }));
+const serviceSuffix = (service) => (service?.endsWith('_parcel') ? '_parcel' : service?.endsWith('_po') ? '_po' : '');
+
+// walletBalance and totalEarnings are deliberately absent: they are shown
+// read-only and must never travel in this form's payload.
+const formFor = (driver) => ({
+    name: driver.name || '',
+    email: driver.email || '',
+    phone: driver.phone || '',
+    gender: driver.gender || '',
+    dob: driver.dateOfBirth || driver.dob || '',
+    vehicleType: driver.vehicleType || '',
+    selectedService: driver.selectedService || '',
+    status: driver.status || 'Offline',
+    selfieUrl: driver.selfieUrl || driver.profileImageUrl || '',
+    idFrontUrl: driver.idFrontUrl || driver.idFrontImageUrl || '',
+    idBackUrl: driver.idBackUrl || driver.idBackImageUrl || '',
+    licenseFrontUrl: driver.licenseFrontUrl || driver.licenseImageUrl || '',
+    licenseBackUrl: driver.licenseBackUrl || '',
+    rcBookUrl: driver.rcBookUrl || '',
+    ...Object.fromEntries(DOCUMENTS.flatMap(({ name }) => [
+        [`${name}Status`, driver[`${name}Status`] || 'pending'],
+        [`${name}Reason`, driver[`${name}Reason`] || ''],
+    ])),
+});
+
+/** Options for a select, keeping a stored value the list does not know about. */
+const withStored = (options, value) =>
+    (value && !options.some(([key]) => key === value) ? [[value, value[0].toUpperCase() + value.slice(1)], ...options] : options);
+
+const Section = ({ title, aside = null, children }) => (
+    <section className="card p-4 sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+            <h3 className="card-title">{title}</h3>
+            {aside}
+        </div>
+        {children}
+    </section>
+);
+
+/** One driver's record. Mount it only while it is open, keyed by the driver. */
+export default function DriverDetailDrawer({ driver, onClose, onSave, isSaving, canEdit = true }) {
+    const [form, setForm] = useState(() => formFor(driver));
+    const [tab, setTab] = useState('profile');
+    const [enlarged, setEnlarged] = useState(null);
+    // The driver here is whatever the list loaded; ride access must show the
+    // value now, since the Low balance screen can change it too.
+    const { driver: liveDriver } = useLiveDriver(driver.id);
+
+    const original = formFor(driver);
+    const dirty = Object.keys(form).some((key) => form[key] !== original[key]);
+    const guard = useDiscardGuard(dirty, onClose);
+
+    const verified = DOCUMENTS.filter(({ name }) => form[`${name}Status`] === 'verified').length;
+    const allVerified = verified === DOCUMENTS.length;
+
+    const set = (patch) => setForm((prev) => ({ ...prev, ...patch }));
+    const onField = (e) => set({ [e.target.name]: e.target.value });
+
+    const phoneEncrypted = looksEncrypted(form.phone);
+    const changePhone = (value) =>
+        // Clearing the box puts the stored number back rather than erasing one
+        // that nobody here can read.
+        set({ phone: value === '' && looksEncrypted(driver.phone) ? driver.phone : value });
+
+    const changeVehicle = (vehicleType) => {
+        const prefix = servicePrefix(vehicleType);
+        set({ vehicleType, ...(prefix ? { selectedService: prefix + serviceSuffix(form.selectedService) } : {}) });
     };
 
-    const getServicePrefix = (vt) => {
-        const v = (vt || '').toLowerCase();
-        if (v === '2w' || v === 'bike') return 'bike';
-        if (v === '3w' || v === 'auto') return 'auto';
-        if (v === 'sedan') return 'cabs_sedan';
-        if (v === 'suv') return 'cabs_suv';
-        if (v === 'mini' || v === 'hatchback') return 'cabs_mini';
-        if (v === '4w') return 'cabs_sedan';
-        return '';
-    };
+    const changeServiceMode = (suffix) => set({
+        selectedService: (form.selectedService.replace(/_parcel$|_po$/, '') || servicePrefix(form.vehicleType)) + suffix,
+    });
 
-    const getServiceSuffix = (service) => {
-        if (!service) return '';
-        if (service.endsWith('_parcel')) return '_parcel';
-        if (service.endsWith('_po')) return '_po';
-        return '';
-    };
-
-    const handleVehicleTypeChange = (e) => {
-        const newVt = e.target.value;
-        const prefix = getServicePrefix(newVt);
-        const suffix = getServiceSuffix(formData.selectedService);
-        setFormData(prev => ({
-            ...prev,
-            vehicleType: newVt,
-            selectedService: prefix ? prefix + suffix : prev.selectedService,
-        }));
-    };
-
-    const handleServiceModeChange = (e) => {
-        const suffix = e.target.value;
-        const prefix = formData.selectedService.replace(/_parcel$|_po$/, '')
-            || getServicePrefix(formData.vehicleType);
-        setFormData(prev => ({ ...prev, selectedService: prefix + suffix }));
-    };
-
-    const handleSubmit = (e) => {
+    const submit = (e) => {
         e.preventDefault();
-
-        // Auto-approve logic: if all documents are verified, auto set isApproved to true
-        const allDocsVerified =
-            formData.idFrontStatus === 'verified' &&
-            formData.idBackStatus === 'verified' &&
-            formData.licenseFrontStatus === 'verified' &&
-            formData.licenseBackStatus === 'verified' &&
-            formData.rcBookStatus === 'verified' &&
-            formData.selfieStatus === 'verified';
-
-        const willBeApproved = allDocsVerified ? true : driver.isApproved;
-        let newStatus = formData.status;
-        if (!driver.isApproved && willBeApproved) {
-            newStatus = 'approved';
-        } else if (driver.isApproved && !willBeApproved) {
-            newStatus = 'Blocked';
-        }
-
+        // Verifying the last document approves the driver.
+        const approved = allVerified ? true : driver.isApproved;
         onSave({
             ...driver,
-            ...formData,
-            isApproved: willBeApproved,
-            status: newStatus
+            ...form,
+            isApproved: approved,
+            status: !driver.isApproved && approved ? 'approved' : form.status,
         });
     };
 
-    const DocumentCard = ({ title, url, statusName, statusValue, reasonName, reasonValue }) => (
-        <div className="group bg-surface rounded-lg border border-line overflow-hidden flex flex-col transition-all duration-300 hover:shadow-lg hover:border-primary-200 hover:-translate-y-1">
-            <div className="px-4 py-3 bg-raised border-b border-line flex justify-between items-center transition-colors group-hover:bg-primary-50/50">
-                <h4 className="text-sm font-semibold text-fg flex items-center">
-                    <ShieldCheck className="w-4 h-4 mr-2 text-brand-ink transition-transform group-hover:scale-110 duration-300" />
-                    {title}
-                </h4>
-                <select
-                    name={statusName}
-                    value={statusValue}
-                    onChange={handleChange}
-                    className={`text-xs font-semibold rounded-full px-2.5 py-1 border-0 focus:ring-2 focus:ring-primary-500 cursor-pointer transition-all duration-200 ${statusValue === 'verified' ? 'text-ok bg-ok-soft hover:bg-ok-soft' :
-                        statusValue === 'rejected' ? 'text-danger bg-danger-soft hover:bg-danger-soft' : 'text-warn bg-warn-soft hover:bg-warn-soft'
-                        }`}
-                >
-                    <option value="pending">Pending</option>
-                    <option value="verified">Verified</option>
-                    <option value="rejected">Rejected</option>
-                </select>
-            </div>
-            <div className="p-4 bg-raised flex-1 flex flex-col justify-center items-center overflow-hidden">
-                {url ? (
-                    <button type="button" onClick={() => setLightboxImg(url)} className="block w-full overflow-hidden rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500">
-                        <img src={url} alt={title} className="w-full h-48 object-cover rounded-lg border border-line transition-transform duration-500 group-hover:scale-105" />
-                    </button>
-                ) : (
-                    <div className="w-full h-48 rounded-lg border-2 border-dashed border-line flex flex-col items-center justify-center text-fg-3 bg-surface transition-colors duration-300 group-hover:border-primary-300 group-hover:bg-primary-50/30">
-                        <ImageIcon className="w-8 h-8 mb-3 text-fg-3 transition-transform duration-300 group-hover:scale-110 group-hover:text-primary-400" />
-                        <span className="text-sm font-medium transition-colors duration-300 group-hover:text-brand-ink">No Image Uploaded</span>
-                    </div>
-                )}
-            </div>
-            {statusValue === 'rejected' && (
-                <div className="px-4 pb-4 bg-raised border-t border-line/60 pt-3">
-                    <label className="block text-xs font-semibold text-danger mb-1.5 flex items-center"><AlertCircle className="w-3 h-3 mr-1" /> Rejection Reason</label>
-                    <input
-                        type="text"
-                        name={reasonName}
-                        value={reasonValue || ''}
-                        onChange={handleChange}
-                        placeholder="Why is it rejected?"
-                        className="w-full px-3 py-2 text-sm bg-surface border border-danger/30 rounded-lg focus:bg-raised focus:ring-2 focus:ring-danger/25 focus:border-danger transition-all outline-none"
-                    />
-                </div>
-            )}
-        </div>
-    );
+    const dobIsDate = !form.dob || /^\d{4}-\d{2}-\d{2}$/.test(form.dob);
+    const plan = driver.subscriptionDetails;
 
     return (
-        <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
-            <div className={`absolute inset-0 bg-canvas/80 backdrop-blur-sm transition-opacity duration-300 ease-in-out ${isVisible ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} />
-
-            {/* Drawer Container */}
-            <div className={`relative w-full sm:max-w-xl md:max-w-2xl bg-raised shadow-2xl flex flex-col h-full transform transition-transform duration-300 ease-out ${isVisible ? 'translate-x-0' : 'translate-x-full'}`}>
-
-                {/* Premium Header */}
-                <div className="relative bg-surface border-b border-line px-4 sm:px-6 py-6 sm:py-8 pb-12 sm:pb-16 shrink-0 shadow-inner">
-                    <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full text-fg-3 hover:text-fg hover:bg-raised transition-all duration-200 hover:scale-110 active:scale-95 z-10">
-                        <X className="w-5 h-5" />
-                    </button>
-                    <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-5 relative z-10 text-center sm:text-left">
-                        <div className="relative group cursor-pointer shrink-0">
-                            {formData.selfieUrl ? (
-                                <img src={formData.selfieUrl} alt="Profile" className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-4 shadow-lg bg-surface transition-transform duration-300 group-hover:scale-105 ${driver?.hasSubscription ? 'border-warn ring-2 ring-warn ring-offset-2 ring-offset-surface' : 'border-line'}`} />
-                            ) : (
-                                <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-brand-soft border-4 shadow-lg flex items-center justify-center text-brand text-2xl sm:text-3xl font-bold uppercase transition-transform duration-300 group-hover:scale-105 ${driver?.hasSubscription ? 'border-warn ring-2 ring-warn ring-offset-2 ring-offset-surface' : 'border-line'}`}>
-                                    {formData.name ? formData.name.charAt(0) : '?'}
-                                </div>
-                            )}
-                            <div className={`absolute bottom-0 right-0 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border-2 border-line z-10 transition-transform duration-300 group-hover:scale-110 ${formData.status === 'Online' ? 'bg-ok' : formData.status === 'Blocked' ? 'bg-danger' : 'bg-fg-3'}`}></div>
-                            {driver?.hasSubscription && (
-                                <div className="absolute -top-1 -right-1 sm:-top-2 sm:-right-2 bg-warn text-canvas rounded-full p-1 sm:p-1.5 border-2 border-line z-20 animate-bounce" style={{ animationDuration: '2s' }} title="Active Subscription">
-                                    <Award className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                                </div>
-                            )}
+        <Drawer
+            size="lg" title={form.name || 'Unknown driver'} onClose={isSaving ? undefined : guard.requestClose}
+            header={(
+                <div className="flex items-center gap-4">
+                    <Avatar name={form.name} src={form.selfieUrl} size={52} online={driver.isOnline === true} />
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <h2 className="truncate text-lg font-semibold text-fg">{form.name || 'Unknown driver'}</h2>
+                            <span className={`pill ${driver.isApproved ? 'pill-ok' : driver.status === 'Blocked' ? 'pill-danger' : 'pill-warn'}`}>
+                                {driver.isApproved ? 'Approved' : driver.status === 'Blocked' ? 'Blocked' : 'Waiting for approval'}
+                            </span>
+                            {driver.hasSubscription && <span className="pill pill-tag pill-violet">Subscribed</span>}
                         </div>
-                        <div className="text-fg">
-                            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">{formData.name || 'Unknown Driver'}</h2>
-                            <p className="text-fg-3 font-medium text-xs sm:text-sm mt-0.5">ID: {driver?.id}</p>
-                            <div className="mt-2 flex items-center justify-center sm:justify-start space-x-2">
-                                <span className={`inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-xs font-semibold backdrop-blur-sm transition-all duration-300 ${driver?.isApproved ? 'bg-ok-soft text-ok border border-ok/30' : 'bg-danger-soft text-danger border border-danger/30'}`}>
-                                    {driver?.isApproved ? (
-                                        <><ShieldCheck className="w-2.5 h-2.5 sm:w-3 sm:h-3 mr-1" /> Verified Partner</>
-                                    ) : (
-                                        <><AlertCircle className="w-2.5 h-2.5 sm:w-3 sm:h-3 mr-1" /> Pending Approval</>
-                                    )}
-                                </span>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5">
+                            <CopyId id={driver.id} label="Copy driver ID" />
+                            <Plate value={driver.vehicleNumber} />
+                        </div>
+                    </div>
+                </div>
+            )}
+            tabs={(
+                <Tabs
+                    label="Driver record" value={tab} onChange={setTab}
+                    tabs={[
+                        { key: 'profile', label: 'Profile and vehicle' },
+                        { key: 'documents', label: <>Documents <span className={allVerified ? 'text-ok' : 'text-fg-3'}>{verified} of {DOCUMENTS.length} verified</span></> },
+                    ]}
+                />
+            )}
+            footer={(
+                <>
+                    <p className="mr-auto text-sm text-fg-2 max-sm:w-full">
+                        {!canEdit ? 'Your role can view this record but not change it.' : dirty ? 'You have unsaved changes.' : 'Changes apply when you save.'}
+                    </p>
+                    <button type="button" className="btn btn-default" onClick={onClose} disabled={isSaving}>{dirty ? 'Discard' : 'Close'}</button>
+                    {canEdit && (
+                        <button type="submit" form="driver-edit-form" className="btn btn-primary" disabled={isSaving}>
+                            {isSaving && <Spinner />}{isSaving ? 'Saving…' : 'Save profile'}
+                        </button>
+                    )}
+                </>
+            )}
+        >
+            {canEdit && allVerified && !driver.isApproved && (
+                <Banner tone="ok"><strong>All six documents are verified.</strong> Saving will also approve this driver to take rides.</Banner>
+            )}
+
+            <form id="driver-edit-form" onSubmit={submit} className="flex flex-col gap-4">
+                {tab === 'profile' && (
+                    <>
+                        <Section title="Personal details">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Full name" htmlFor="driver-name" required className="sm:col-span-2">
+                                    <input id="driver-name" name="name" type="text" required className="field" value={form.name} onChange={onField} />
+                                </Field>
+                                <Field label="Phone number" htmlFor="driver-phone" hint={phoneEncrypted && 'Stored encrypted by the driver app. Type a number only to replace it.'}>
+                                    <input
+                                        id="driver-phone" type="tel" className="field" value={phoneEncrypted ? '' : form.phone}
+                                        placeholder={phoneEncrypted ? 'Encrypted' : ''} onChange={(e) => changePhone(e.target.value)}
+                                    />
+                                </Field>
+                                <Field label="Email address" htmlFor="driver-email">
+                                    <input id="driver-email" name="email" type="email" className="field" value={form.email} onChange={onField} />
+                                </Field>
+                                <Field label="Gender" htmlFor="driver-gender">
+                                    <select id="driver-gender" name="gender" className="field" value={form.gender} onChange={onField}>
+                                        <option value="">Not set</option>
+                                        {withStored(GENDERS, form.gender).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Date of birth" htmlFor="driver-dob" hint={!dobIsDate && `Stored as ${typeof form.dob === 'string' ? form.dob : formatDateTime(form.dob)}`}>
+                                    <input id="driver-dob" name="dob" type="date" className="field" value={dobIsDate ? form.dob : ''} onChange={onField} />
+                                </Field>
                             </div>
-                        </div>
-                    </div>
-                </div>
+                        </Section>
 
-                {/* Main Content Area */}
-                <div className="flex-1 min-h-0 flex flex-col -mt-4 sm:-mt-8 mx-4 sm:mx-6 bg-surface rounded-t-2xl border border-line overflow-hidden z-10">
+                        <Section title="Vehicle and service">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Vehicle type" htmlFor="driver-vehicle">
+                                    <select id="driver-vehicle" className="field" value={form.vehicleType} onChange={(e) => changeVehicle(e.target.value)}>
+                                        <option value="">Not set</option>
+                                        {withStored(VEHICLES, form.vehicleType).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Service mode" htmlFor="driver-mode" hint={<>Saved as <span className="font-mono text-fg-2">{form.selectedService || 'not set'}</span></>}>
+                                    <select id="driver-mode" className="field" value={serviceSuffix(form.selectedService)} onChange={(e) => changeServiceMode(e.target.value)}>
+                                        <option value="">Rides only</option>
+                                        <option value="_parcel">Rides and parcels</option>
+                                        <option value="_po">Parcels only</option>
+                                    </select>
+                                </Field>
+                                <Field label="Operational status" htmlFor="driver-status">
+                                    <select id="driver-status" name="status" className="field" value={form.status} onChange={onField}>
+                                        {withStored(STATUSES, form.status).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                    </select>
+                                </Field>
+                            </div>
+                        </Section>
 
-                    {/* Tabs */}
-                    <div className="flex border-b border-line bg-surface/80 backdrop-blur-md sticky top-0 z-20 px-1 sm:px-2 pt-1 sm:pt-2">
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('profile')}
-                            className={`flex-1 py-2 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-semibold text-center border-b-2 transition-all duration-300 outline-none ${activeTab === 'profile' ? 'border-primary-600 text-brand-ink bg-primary-50/50' : 'border-transparent text-fg-3 hover:text-fg hover:bg-raised'}`}
+                        {driver.hasSubscription && (
+                            <Section title="Subscription" aside={<span className="pill pill-ok">{plan?.status || 'Active'}</span>}>
+                                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                                    <Fact label="Plan" value={plan?.planName || plan?.name || 'Premium plan'} />
+                                    <Fact label="Started" keep value={formatDay(plan?.startDate)} />
+                                    <Fact label="Ends" keep value={formatDay(plan?.endDate)} />
+                                    <Fact label="Amount paid" value={plan?.amount ? `₹${plan.amount}` : null} />
+                                </dl>
+                            </Section>
+                        )}
+
+                        {/* Read-only on purpose. A balance saved from this form would undo
+                            any ride that settled since it was opened, and would leave no
+                            ledger row to explain it. */}
+                        <Section
+                            title="Wallet"
+                            aside={<Link to={`/wallets?driver=${driver.id}`} className="link inline-flex items-center gap-1 text-sm">Open wallet <ArrowUpRight className="size-4" /></Link>}
                         >
-                            <User className={`w-3.5 h-3.5 sm:w-4 sm:h-4 inline-block mr-1.5 sm:mr-2 mb-0.5 transition-colors duration-300 ${activeTab === 'profile' ? 'text-brand-ink' : 'text-fg-3'}`} />
-                            Profile & Vehicle
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('documents')}
-                            className={`flex-1 py-2 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-semibold text-center border-b-2 transition-all duration-300 outline-none ${activeTab === 'documents' ? 'border-primary-600 text-brand-ink bg-primary-50/50' : 'border-transparent text-fg-3 hover:text-fg hover:bg-raised'}`}
-                        >
-                            <FileText className={`w-3.5 h-3.5 sm:w-4 sm:h-4 inline-block mr-1.5 sm:mr-2 mb-0.5 transition-colors duration-300 ${activeTab === 'documents' ? 'text-brand-ink' : 'text-fg-3'}`} />
-                            Verification Docs
-                        </button>
+                            <dl className="grid grid-cols-2 gap-4">
+                                <div><dt className="label">Balance</dt><dd className="text-xl font-semibold text-fg">{formatRupees(driver.walletBalance ?? 0)}</dd></div>
+                                <div><dt className="label">Total earnings</dt><dd className="text-xl font-semibold text-fg">{formatRupees(driver.totalEarnings ?? 0)}</dd></div>
+                            </dl>
+                            <p className="mt-3 text-xs text-fg-3">
+                                The payment functions keep these figures. To correct one, open the wallet and use Adjust balance, which records why.
+                            </p>
+                            <div className="mt-4 border-t border-line pt-4">
+                                <p className="field-label">Ride access when the balance is low</p>
+                                <RideAccessControl driver={liveDriver} />
+                            </div>
+                        </Section>
+                    </>
+                )}
+
+                {tab === 'documents' && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {DOCUMENTS.map(({ name, title }) => (
+                            <DocumentCard
+                                key={name} name={name} title={title} url={form[`${name}Url`]} status={form[`${name}Status`]} reason={form[`${name}Reason`]}
+                                canEdit={canEdit} onChange={onField} onEnlarge={() => setEnlarged({ src: form[`${name}Url`], alt: `${title}, ${form.name}` })}
+                            />
+                        ))}
                     </div>
+                )}
+            </form>
 
-                    <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-6 pb-24 sm:pb-28">
-                        <form id="driver-edit-form" onSubmit={handleSubmit}>
-                            {/* TAB: PROFILE */}
-                            {activeTab === 'profile' && (
-                                <div className="space-y-6 sm:space-y-8 transition-all duration-500 ease-in-out origin-top">
+            {enlarged && <Lightbox {...enlarged} onClose={() => setEnlarged(null)} />}
+            {guard.asking && (
+                <ConfirmDialog title="Discard your changes?" confirmLabel="Discard changes" cancelLabel="Keep editing" danger onConfirm={onClose} onClose={guard.keepEditing}>
+                    What you changed on this driver has not been saved.
+                </ConfirmDialog>
+            )}
+        </Drawer>
+    );
+}
 
-                                    {/* Personal Info Section */}
-                                    <div className="group/section">
-                                        <h3 className="text-sm font-bold text-fg uppercase tracking-wider mb-3 sm:mb-4 flex items-center"><User className="w-4 h-4 mr-2 text-brand-ink transition-transform group-hover/section:scale-110 duration-300" /> Personal Details</h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                                            <div className="col-span-1 md:col-span-2 group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 transition-colors group-focus-within/input:text-brand-ink">Full Name</label>
-                                                <input type="text" name="name" value={formData.name} onChange={handleChange} className="w-full px-3 py-2 sm:px-4 sm:py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong outline-none" required />
-                                            </div>
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><Phone className="w-3 h-3 mr-1" /> Phone Number</label>
-                                                <input type="tel" name="phone" value={formData.phone} onChange={handleChange} className="w-full px-3 py-2 sm:px-4 sm:py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong outline-none" />
-                                            </div>
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><Mail className="w-3 h-3 mr-1" /> Email Address</label>
-                                                <input type="email" name="email" value={formData.email} onChange={handleChange} className="w-full px-3 py-2 sm:px-4 sm:py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong outline-none" />
-                                            </div>
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><User className="w-3 h-3 mr-1" /> Gender</label>
-                                                <select name="gender" value={formData.gender} onChange={handleChange} className="w-full px-3 py-2 sm:px-4 sm:py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong cursor-pointer outline-none">
-                                                    <option value="">Select...</option>
-                                                    <option value="Male">Male</option>
-                                                    <option value="Female">Female</option>
-                                                    <option value="Other">Other</option>
-                                                </select>
-                                            </div>
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><Calendar className="w-3 h-3 mr-1" /> Date of Birth</label>
-                                                <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="w-full px-3 py-2 sm:px-4 sm:py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong cursor-pointer outline-none" />
-                                            </div>
-                                        </div>
-                                    </div>
+const formatDay = (value) => toDate(value)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) ?? null;
 
-                                    <hr className="border-line/60" />
-
-                                    {/* Operational Details */}
-                                    <div className="group/section">
-                                        <h3 className="text-sm font-bold text-fg uppercase tracking-wider mb-4 flex items-center"><Activity className="w-4 h-4 mr-2 text-brand-ink transition-transform group-hover/section:scale-110 duration-300" /> Operational Attributes</h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><Car className="w-3 h-3 mr-1" /> Vehicle Type</label>
-                                                <select name="vehicleType" value={formData.vehicleType} onChange={handleVehicleTypeChange} className="w-full px-4 py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong cursor-pointer outline-none">
-                                                    <option value="">Select...</option>
-                                                    <option value="bike">Bike (2W)</option>
-                                                    <option value="auto">Auto (3W)</option>
-                                                    <option value="sedan">Cab Sedan</option>
-                                                    <option value="suv">Cab SUV</option>
-                                                    <option value="mini">Cab Mini</option>
-                                                </select>
-                                            </div>
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><CircleDot className="w-3 h-3 mr-1" /> Service Mode</label>
-                                                <select value={getServiceSuffix(formData.selectedService)} onChange={handleServiceModeChange} className="w-full px-4 py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong cursor-pointer outline-none">
-                                                    <option value="">Rides Only</option>
-                                                    <option value="_parcel">Rides + Parcel</option>
-                                                    <option value="_po">Parcel Only</option>
-                                                </select>
-                                            </div>
-                                            <div className="col-span-1 md:col-span-2 group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5">Selected Service (Firestore value)</label>
-                                                <div className="w-full px-4 py-2.5 text-sm font-mono bg-raised border border-line rounded-lg text-fg-2 select-all">
-                                                    {formData.selectedService || <span className="text-fg-3 italic">not set</span>}
-                                                </div>
-                                            </div>
-                                            <div className="group/input">
-                                                <label className="block text-xs font-semibold text-fg-3 mb-1.5 flex items-center transition-colors group-focus-within/input:text-brand-ink"><CircleDot className="w-3 h-3 mr-1" /> Operational Status</label>
-                                                <select name="status" value={formData.status} onChange={handleChange} className="w-full px-4 py-2.5 text-sm bg-raised/50 border border-line rounded-lg focus:bg-raised focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 hover:border-line-strong cursor-pointer outline-none">
-                                                    <option value="Online">Online</option>
-                                                    <option value="Offline">Offline</option>
-                                                    <option value="Blocked">Blocked</option>
-                                                </select>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <hr className="border-line/60" />
-
-                                    {/* Subscription Info */}
-                                    {driver?.hasSubscription && (
-                                        <>
-                                            <div>
-                                                <h3 className="text-sm font-bold text-warn uppercase tracking-wider mb-4 flex items-center"><Award className="w-4 h-4 mr-2" /> Subscription Details</h3>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-warn-soft p-5 rounded-lg border border-warn/30">
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-warn/80 mb-1">Plan Name</label>
-                                                        <div className="text-sm font-bold text-warn">{driver.subscriptionDetails?.planName || driver.subscriptionDetails?.name || 'Premium Plan'}</div>
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-warn/80 mb-1">Status</label>
-                                                        <div className="text-sm font-bold text-ok flex items-center">
-                                                            <CheckCircle2 className="w-4 h-4 mr-1" />
-                                                            {driver.subscriptionDetails?.status || 'Active'}
-                                                        </div>
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-warn/80 mb-1">Start Date</label>
-                                                        <div className="text-sm font-semibold text-warn">
-                                                            {driver.subscriptionDetails?.startDate ? new Date(driver.subscriptionDetails.startDate).toLocaleDateString() : 'N/A'}
-                                                        </div>
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-warn/80 mb-1">End Date</label>
-                                                        <div className="text-sm font-semibold text-warn">
-                                                            {driver.subscriptionDetails?.endDate ? new Date(driver.subscriptionDetails.endDate).toLocaleDateString() : 'N/A'}
-                                                        </div>
-                                                    </div>
-                                                    {driver.subscriptionDetails?.amount && (
-                                                        <div>
-                                                            <label className="block text-xs font-semibold text-warn/80 mb-1">Amount Paid</label>
-                                                            <div className="text-sm font-bold text-warn">₹{driver.subscriptionDetails.amount}</div>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <hr className="border-line/60" />
-                                        </>
-                                    )}
-
-                                    {/* Financials — read-only on purpose.
-                                        These were editable number inputs, and saving the form wrote them back.
-                                        Two problems with that: the value posted is whatever was loaded when the
-                                        drawer opened, so a ride settling meanwhile was silently reverted; and a
-                                        balance moved this way leaves no wallet_transactions row, which breaks the
-                                        running balanceBefore/balanceAfter chain for good. Corrections go through
-                                        adminAdjustWallet, which writes the row and the balance together. */}
-                                    <div className="bg-raised rounded-lg p-5 border border-line">
-                                        <div className="flex items-center justify-between mb-4">
-                                            <h3 className="text-sm font-bold text-fg uppercase tracking-wider flex items-center">
-                                                <CreditCard className="w-4 h-4 mr-2 text-brand-ink" /> Financial Overview
-                                            </h3>
-                                            <Link
-                                                to={`/wallets?driver=${driver.id}`}
-                                                className="text-[12px] font-medium text-link hover:underline"
-                                            >
-                                                Open wallet
-                                            </Link>
-                                        </div>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            <div className="bg-surface p-4 rounded-lg border border-line/60">
-                                                <label className="block text-xs font-semibold text-fg-3 uppercase tracking-wider mb-2">Wallet Balance</label>
-                                                <p className="text-lg font-bold font-mono text-fg">{formatRupees(driver.walletBalance ?? 0)}</p>
-                                            </div>
-                                            <div className="bg-surface p-4 rounded-lg border border-line/60">
-                                                <label className="block text-xs font-semibold text-fg-3 uppercase tracking-wider mb-2">Total Earnings</label>
-                                                <p className="text-lg font-bold font-mono text-fg">{formatRupees(driver.totalEarnings ?? 0)}</p>
-                                            </div>
-                                        </div>
-                                        <p className="mt-3 text-[11px] text-fg-3">
-                                            Balances are written by the payment functions. To correct one, use Adjust balance on the wallet screen —
-                                            it records a ledger entry alongside the change.
-                                        </p>
-                                        <div className="pt-4 mt-4 border-t border-line">
-                                            <p className="field-label">Ride access when the balance is low</p>
-                                            <RideAccessControl driver={liveDriver} />
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* TAB: DOCUMENTS */}
-                            {activeTab === 'documents' && (
-                                <div className="space-y-6">
-                                    <div className="bg-info-soft border border-info/30 rounded-lg p-4 mb-4 flex items-start space-x-3 mt-2">
-                                        <ShieldCheck className="w-5 h-5 text-info mt-0.5" />
-                                        <div>
-                                            <h4 className="text-sm font-semibold text-info">Verification Center</h4>
-                                            <p className="text-xs text-info mt-1">Review uploaded documents and update their verification status. Changes will be saved to the driver's profile.</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-4">
-                                        <DocumentCard title="Selfie Verification" url={formData.selfieUrl} statusName="selfieStatus" statusValue={formData.selfieStatus} reasonName="selfieReason" reasonValue={formData.selfieReason} />
-                                        <DocumentCard title="ID Verification (Front)" url={formData.idFrontUrl} statusName="idFrontStatus" statusValue={formData.idFrontStatus} reasonName="idFrontReason" reasonValue={formData.idFrontReason} />
-                                        <DocumentCard title="ID Verification (Back)" url={formData.idBackUrl} statusName="idBackStatus" statusValue={formData.idBackStatus} reasonName="idBackReason" reasonValue={formData.idBackReason} />
-                                        <DocumentCard title="Driving License (Front)" url={formData.licenseFrontUrl} statusName="licenseFrontStatus" statusValue={formData.licenseFrontStatus} reasonName="licenseFrontReason" reasonValue={formData.licenseFrontReason} />
-                                        <DocumentCard title="Driving License (Back)" url={formData.licenseBackUrl} statusName="licenseBackStatus" statusValue={formData.licenseBackStatus} reasonName="licenseBackReason" reasonValue={formData.licenseBackReason} />
-                                        <DocumentCard title="Vehicle RC Book" url={formData.rcBookUrl} statusName="rcBookStatus" statusValue={formData.rcBookStatus} reasonName="rcBookReason" reasonValue={formData.rcBookReason} />
-                                    </div>
-                                </div>
-                            )}
-                        </form>
-                    </div>
-                </div>
-
-                {/* Footer Fixed Actions */}
-                <div className="absolute bottom-0 left-0 right-0 px-6 py-4 bg-surface border-t border-line flex justify-between items-center shrink-0 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] z-20">
-                    <p className="text-xs text-fg-3 hidden sm:flex items-center transition-opacity hover:opacity-100 opacity-70"><CheckCircle2 className="w-3.5 h-3.5 mr-1" /> All changes are synced live</p>
-                    <div className="flex space-x-3 w-full sm:w-auto justify-end">
-                        <button type="button" onClick={onClose} disabled={isSaving} className="px-5 py-2.5 text-sm font-semibold text-fg-2 bg-surface border border-line rounded-lg hover:bg-raised hover:text-fg hover:border-line-strong focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand/25 disabled:opacity-50 transition-all duration-200 active:scale-95">
-                            Discard
-                        </button>
-                        {canEdit && <button type="submit" form="driver-edit-form" disabled={isSaving} className="group btn btn-primary">
-                            {isSaving ? (
-                                <>
-                                    <div className="w-4 h-4 mr-2 border-2 rounded-full border-line border-t-white animate-spin"></div>
-                                    Saving...
-                                </>
-                            ) : (
-                                <>
-                                    <Save className="w-4 h-4 mr-2 transition-transform duration-300 group-hover:scale-110" />
-                                    Save Profile
-                                </>
-                            )}
-                        </button>}
-                    </div>
-                </div>
-
+function DocumentCard({ name, title, url, status, reason, canEdit, onChange, onEnlarge }) {
+    return (
+        <div className="card flex flex-col gap-3 p-3">
+            <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-fg">{title}</h3>
+                <span className={`pill pill-${DOCUMENT_TONE[status] ?? 'neutral'}`}>{DOCUMENT_STATUS[status] ?? status}</span>
             </div>
 
-            {/* Lightbox Modal */}
-            {lightboxImg && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-canvas/90 backdrop-blur-sm p-4" onClick={() => setLightboxImg(null)}>
-                    <button
-                        className="absolute top-6 right-6 p-2 rounded-full text-fg-3 hover:text-fg hover:bg-raised transition-all duration-200 hover:scale-110"
-                        onClick={() => setLightboxImg(null)}
-                    >
-                        <X className="w-8 h-8" />
-                    </button>
-                    <img
-                        src={lightboxImg}
-                        alt="Document Preview"
-                        className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    />
+            {url ? (
+                <button type="button" onClick={onEnlarge} aria-label={`Enlarge ${title}`} className="group relative block overflow-hidden rounded-lg bg-raised">
+                    <img src={url} alt={title} loading="lazy" className="h-40 w-full object-cover" />
+                    <span className="absolute right-2 bottom-2 grid size-8 place-items-center rounded-lg bg-black/60 text-white group-hover:bg-black/80">
+                        <Maximize2 className="size-4" />
+                    </span>
+                </button>
+            ) : (
+                <div className="grid h-40 place-items-center rounded-lg bg-raised text-sm text-fg-3">
+                    <span className="flex items-center gap-2"><ImageOff className="size-4" /> No image uploaded</span>
                 </div>
+            )}
+
+            <select name={`${name}Status`} value={status} onChange={onChange} disabled={!canEdit} aria-label={`${title} status`} className="field">
+                {withStored(Object.entries(DOCUMENT_STATUS), status).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+
+            {status === 'rejected' && (
+                <Field label="Reason for rejecting" htmlFor={`${name}-reason`}>
+                    <input id={`${name}-reason`} name={`${name}Reason`} type="text" className="field" value={reason} disabled={!canEdit} onChange={onChange} placeholder="The driver sees this" />
+                </Field>
             )}
         </div>
     );

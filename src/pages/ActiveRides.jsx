@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Car, Clock, PlayCircle, AlertTriangle, RefreshCw, Maximize2, Minimize2, AlertCircle } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import { useAuth } from '../lib/useAuth';
 import { PERMISSIONS } from '../lib/roles';
 import ActiveRideList from '../components/ActiveRideList';
 import ActiveRideDetail from '../components/ActiveRideDetail';
+import { Banner, LoadError, PageHeader, Stat, StatGrid, Switch } from '../components/ui';
 import {
     listenActiveRides, listenAllDriverPositions, listenPassengerPosition,
     fetchDriverLastLocation,
 } from '../services/liveTrackingService';
 import { normaliseRide, deriveIssues, AWAITING_STATUSES, IN_PROGRESS_STATUSES } from '../lib/activeRides';
 import { toDate } from '../lib/rideStatus';
-import { toneChip, toneText } from '../lib/tones';
 
 /**
  * Active Rides — the dispatch console.
@@ -37,23 +37,6 @@ const metresBetween = (a, b) => {
     return 2 * R * Math.asin(Math.sqrt(h));
 };
 
-const Kpi = ({ icon: Icon, value, label, hint, hintTone, tone }) => (
-    <div className="flex items-start gap-3 p-4 border rounded-xl bg-surface border-line lift">
-        <div className={`grid w-11 h-11 rounded-xl shrink-0 place-items-center ${toneChip(tone ?? 'info')}`}>
-            {Icon ? <Icon className="w-5 h-5" /> : null}
-        </div>
-        <div className="min-w-0">
-            <p className="text-[26px] font-bold leading-none text-fg tabular">{value}</p>
-            <p className="mt-1.5 text-[13px] font-semibold leading-none text-fg">{label}</p>
-            {hint && (
-                <p className={`mt-1.5 text-[11px] leading-tight ${hintTone ? toneText(hintTone) : 'text-fg-3'}`}>
-                    {hint}
-                </p>
-            )}
-        </div>
-    </div>
-);
-
 export default function ActiveRides() {
     const { actor, can } = useAuth();
     const canCancel = can(PERMISSIONS.RIDES_READ) && can(PERMISSIONS.DRIVERS_WRITE);
@@ -67,7 +50,8 @@ export default function ActiveRides() {
     const [passenger, setPassenger] = useState(null);
     const [trails, setTrails] = useState({});
     const [includeSearching, setIncludeSearching] = useState(true);
-    const [error, setError] = useState(null);
+    const [ridesError, setRidesError] = useState(null);
+    const [positionsError, setPositionsError] = useState(null);
     const [fullscreen, setFullscreen] = useState(false);
 
     // Bumping this re-creates both listeners, which forces a fresh server read.
@@ -85,13 +69,16 @@ export default function ActiveRides() {
     }, []);
 
     useEffect(() => listenActiveRides(
-        (list) => { setRides(list); setLastSync(Date.now()); },
-        () => { setRides([]); setError('rides'); },
+        (list) => { setRides(list); setRidesError(null); setLastSync(Date.now()); },
+        (error) => { setRides([]); setRidesError(error ?? {}); },
         { includeSearching },
     ), [includeSearching, generation]);
 
     useEffect(
-        () => listenAllDriverPositions(setPositions, () => setError('positions')),
+        () => listenAllDriverPositions(
+            (next) => { setPositions(next); setPositionsError(null); },
+            (error) => setPositionsError(error ?? {}),
+        ),
         [generation],
     );
 
@@ -210,84 +197,75 @@ export default function ActiveRides() {
 
     const attentionHint = useMemo(() => {
         const labels = entries.flatMap((e) => e.issues.map((i) => i.label));
-        if (!labels.length) return 'All rides healthy';
+        if (!labels.length) return 'Every ride is healthy';
         const tally = labels.reduce((acc, l) => ({ ...acc, [l]: (acc[l] ?? 0) + 1 }), {});
-        return Object.entries(tally).map(([l, n]) => `${n} ${l.toLowerCase()}`).join(' · ');
+        return Object.entries(tally).map(([l, n]) => `${n} ${l.toLowerCase()}`).join(', ');
     }, [entries]);
 
+    const loading = rides === null;
+
     return (
-        <div className={fullscreen ? 'fixed inset-0 z-50 flex flex-col gap-4 p-4 overflow-y-auto bg-canvas' : 'flex flex-col gap-4'}>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h1 className="text-[20px] font-bold tracking-tight text-fg">Active Rides</h1>
-                        {rides !== null && (
-                            <span className="flex items-center gap-1.5 font-mono text-[9px] font-semibold tracking-[0.1em] uppercase text-ok">
-                                <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" /> Live
+        <div className={`flex flex-col gap-5 ${fullscreen ? 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-4 sm:p-6' : ''}`}>
+            <PageHeader
+                title="Active rides" live={!loading && !ridesError}
+                actions={(
+                    <>
+                        {lastSync && (
+                            <span className="text-sm text-fg-3">
+                                Synced {new Date(lastSync).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                             </span>
                         )}
-                    </div>
-                    <p className="mt-0.5 text-[13px] text-fg-2">Monitor every ride in flight and handle problems as they appear.</p>
-                </div>
+                        <Switch checked={includeSearching} onChange={setIncludeSearching} className="mx-1.5">Include searching</Switch>
+                        <button type="button" onClick={() => setGeneration((g) => g + 1)} className="btn btn-default"><RefreshCw /> Refresh</button>
+                        <button
+                            type="button" onClick={() => setFullscreen((v) => !v)} className="btn btn-default btn-icon"
+                            aria-label={fullscreen ? 'Exit full screen' : 'Full screen'} title={fullscreen ? 'Exit full screen' : 'Full screen'}
+                        >
+                            {fullscreen ? <Minimize2 /> : <Maximize2 />}
+                        </button>
+                    </>
+                )}
+            >
+                Monitor every ride in flight and handle problems as they appear.
+            </PageHeader>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] text-fg-3">
-                        {lastSync ? `Synced ${new Date(lastSync).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : '—'}
-                    </span>
-                    <button
-                        type="button" onClick={() => setIncludeSearching((v) => !v)}
-                        className={`btn btn-sm ${includeSearching ? 'btn-primary' : 'btn-default'}`}
-                    >
-                        Include searching
-                    </button>
-                    <button type="button" onClick={() => setGeneration((g) => g + 1)} className="btn btn-default btn-sm">
-                        <RefreshCw className="w-3.5 h-3.5" /> Refresh
-                    </button>
-                    <button
-                        type="button" onClick={() => setFullscreen((v) => !v)}
-                        aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-                        className="btn btn-default btn-sm"
-                    >
-                        {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                    </button>
-                </div>
-            </div>
+            <StatGrid>
+                <Stat label="Active rides" value={stats.total} loading={loading} note={includeSearching ? 'Including rides still searching' : 'Driver assigned'} />
+                <Stat label="Awaiting pickup" value={stats.awaiting} loading={loading} note="Driver on the way" />
+                <Stat label="In progress" value={stats.progress} loading={loading} note="Passenger or parcel aboard" />
+                <Stat label="Needs attention" value={stats.attention} loading={loading} note={attentionHint} noteTone={stats.attention ? 'warn' : 'ok'} />
+            </StatGrid>
 
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                <Kpi
-                    icon={Car} value={stats.total} label="Active Rides" tone="info"
-                    hint={includeSearching ? 'Including rides still searching' : 'Driver assigned'}
-                />
-                <Kpi
-                    icon={Clock} value={stats.awaiting} label="Awaiting Pickup" tone="warn"
-                    hint="Driver on the way" hintTone={stats.awaiting ? 'warn' : null}
-                />
-                <Kpi
-                    icon={PlayCircle} value={stats.progress} label="In Progress" tone="ok"
-                    hint="Passenger or parcel aboard"
-                />
-                <Kpi
-                    icon={AlertTriangle} value={stats.attention} label="Needs Attention"
-                    tone={stats.attention ? 'danger' : 'ok'}
-                    hint={attentionHint} hintTone={stats.attention ? 'danger' : 'ok'}
-                />
-            </div>
-
-            {error === 'positions' && (
-                <p className="flex items-start gap-2 p-3 text-[12px] border rounded-lg border-warn/40 bg-warn-soft text-fg-2">
-                    <AlertCircle className="w-4 h-4 mt-px shrink-0 text-warn" />
-                    Driver positions are unavailable, so every ride will read as “no signal”. Check that
-                    <span className="font-mono text-fg"> VITE_FIREBASE_DATABASE_URL</span> is set and that the Realtime
-                    Database rules let an admin read <span className="font-mono text-fg">active_drivers</span>.
-                </p>
+            {ridesError && <LoadError error={ridesError} what="Active rides" />}
+            {positionsError && (
+                <Banner tone="warn" title="Driver positions are unavailable, so every ride will read as “No signal”.">
+                    Check that <span className="font-mono text-xs text-fg">VITE_FIREBASE_DATABASE_URL</span> is set and that the Realtime
+                    Database rules let an admin read <span className="font-mono text-xs text-fg">active_drivers</span>.
+                </Banner>
+            )}
+            {selectedId && !selected && !loading && !ridesError && (
+                <Banner
+                    tone="info"
+                    action={(
+                        <>
+                            <Link to={`/rides?ride=${selectedId}`} className="btn btn-default btn-sm">Open its record</Link>
+                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => select(null)}>Dismiss</button>
+                        </>
+                    )}
+                >
+                    That ride is no longer in flight.
+                </Banner>
             )}
 
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,33rem)_minmax(0,1fr)]">
+            {/* Side by side when there is room. Otherwise the ride replaces the
+                queue, with a way back, so it is not somewhere below it. */}
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
                 <ActiveRideList
                     entries={entries}
-                    loading={rides === null}
+                    loading={loading}
                     selectedId={selectedId}
                     onSelect={(id) => select(id === selectedId ? null : id)}
+                    className={selected ? 'max-xl:hidden' : ''}
                 />
                 <ActiveRideDetail
                     ride={selected?.ride ?? null}

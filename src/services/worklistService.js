@@ -46,18 +46,10 @@ export const listenToWorklist = (onChange, can = () => false) => {
             () => query(collection(db, 'drivers'), where('isApproved', '==', false)),
             (n) => onChange({ pendingDrivers: n })),
 
-        safe('pendingWithdrawals',
-            () => query(collection(db, 'withdrawal_requests'), where('status', '==', 'pending')),
-            (n) => onChange({ pendingWithdrawals: n })),
-
         safe('creditsToReview',
             () => query(collection(db, 'ride_requests'),
                 where('walletCredit.fare.status', 'not-in', CREDIT_SETTLED)),
             (n) => onChange({ creditsToReview: n })),
-
-        safe('cancelRequests',
-            () => query(collection(db, 'ride_cancel_requests'), where('status', '==', 'pending')),
-            (n) => onChange({ cancelRequests: n })),
     ];
 
     // Admin-only collections. Subscribing without the permission would only
@@ -66,6 +58,9 @@ export const listenToWorklist = (onChange, can = () => false) => {
         unsubs.push(safe('openAccidents',
             () => query(collection(db, 'accident_reports'), where('status', '==', 'open')),
             (n) => onChange({ openAccidents: n })));
+        unsubs.push(safe('cancelRequests',
+            () => query(collection(db, 'ride_cancel_requests'), where('status', '==', 'pending')),
+            (n) => onChange({ cancelRequests: n })));
     }
     if (can(PERMISSIONS.COMPLAINTS_MANAGE)) {
         unsubs.push(safe('openComplaints',
@@ -76,6 +71,9 @@ export const listenToWorklist = (onChange, can = () => false) => {
         unsubs.push(safe('lowBalanceDrivers',
             () => query(collection(db, 'wallet_alerts'), where('status', '==', 'low')),
             (n) => onChange({ lowBalanceDrivers: n })));
+        unsubs.push(safe('pendingWithdrawals',
+            () => query(collection(db, 'withdrawal_requests'), where('status', '==', 'pending')),
+            (n) => onChange({ pendingWithdrawals: n })));
     }
 
     return () => unsubs.forEach((u) => u());

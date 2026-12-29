@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Check, X, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
+import { Check, ShieldCheck, X } from 'lucide-react';
 import CallButton from '../components/CallButton';
-import { PageHeader, LoadError, Empty, Loading, Detail } from '../components/CaseBits';
+import { Banner, Empty, Fact, Field, LoadError, PageHeader, SkeletonCards, Spinner } from '../components/ui';
 import { useAuth } from '../lib/useAuth';
 import { useNow } from '../lib/useNow';
 import { plainOrNull } from '../lib/pii';
+import { shortRideId } from '../lib/activeRides';
+import { vehicleLabel } from '../lib/vehicles';
 import { dialable } from '../lib/contact';
 import { ACTIVE_STATUSES, formatDateTime, statusLabel, toDate } from '../lib/rideStatus';
 import { listenPendingCancelRequests, listenRide, reviewCancelRequest } from '../services/safetyService';
@@ -36,11 +38,11 @@ export default function CancelRequests() {
     useEffect(() => listenPendingCancelRequests(setRows, setError), []);
 
     return (
-        <div className="flex flex-col gap-4">
-            <PageHeader title="Driver Cancel Requests">Drivers asking to cancel mid-trip. They are still on the trip and were told the team will call.</PageHeader>
+        <div className="flex flex-col gap-5">
+            <PageHeader title="Cancel requests">Drivers asking to cancel mid-trip. They are still on the trip and were told the team will call.</PageHeader>
             {error ? <LoadError what="Cancel requests" error={error} />
-                : !rows ? <Loading />
-                    : !rows.length ? <Empty icon={ShieldCheck}>No drivers are waiting.</Empty>
+                : !rows ? <SkeletonCards className="h-48" />
+                    : !rows.length ? <div className="card"><Empty icon={ShieldCheck} title="No drivers are waiting" /></div>
                         : rows.map((r) => <RequestCard key={r.id} request={r} now={now} />)}
         </div>
     );
@@ -93,53 +95,57 @@ function RequestCard({ request, now }) {
     };
 
     return (
-        <section className="flex flex-col gap-4 p-4 border rounded-xl bg-surface border-line lift">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 className="text-[16px] font-bold text-fg">{request.reasonLabel || REASONS[request.reason] || 'No reason given'}</h2>
-                    <Link to={`/rides?ride=${request.id}`} className="font-mono text-[12px] text-link hover:underline">Ride {request.id}</Link>
-                </div>
-                <p className="text-[13px] text-fg-2" title={formatDateTime(request.createdAt)}>Waiting <strong className="text-warn">{waited(request.createdAt, now)}</strong></p>
-            </div>
-            {request.otherMessage && <p className="p-3 text-[14px] rounded-lg whitespace-pre-wrap bg-raised text-fg">“{request.otherMessage}”</p>}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Detail label="Driver" value={driverName} />
-                <Detail label="Customer" value={plainOrNull(request.userName) || plainOrNull(people?.customer?.name) || 'Unknown'} />
-                <Detail label="Service" value={request.serviceType} />
-                <Detail label="Trip stage when sent" value={request.rideStatus ? statusLabel(request.rideStatus) : null} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-                <CallButton who="driver" phone={driverPhone} loading={!people} primary />
-                <CallButton who="customer" phone={customerPhone} loading={!people} />
-            </div>
-            {rideOver && (
-                <p className="flex items-start gap-2 p-3 text-[13px] border rounded-lg border-warn/40 bg-warn-soft text-fg-2">
-                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-warn" />
-                    {ride ? `This ride is already ${statusLabel(ride.status).toLowerCase()}. Check before approving.` : 'The ride record no longer exists.'}
-                </p>
-            )}
-            {!mode ? (
-                <div className="flex gap-2">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setMode('approve')}><Check className="w-3.5 h-3.5" /> Approve</button>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => setMode('reject')}><X className="w-3.5 h-3.5" /> Reject</button>
-                </div>
-            ) : (
-                <div className="pt-4 border-t border-line">
-                    {mode === 'approve' ? <p className="text-[13px] text-fg-2">This cancels the ride for both the driver and the customer.</p> : (
-                        <>
-                            <label className="field-label" htmlFor={`rej-${request.id}`}>Why the trip should continue</label>
-                            <input id={`rej-${request.id}`} className="field" autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
-                            <p className="mt-1 text-[12px] text-fg-3">The driver is told to continue and may send a new request.</p>
-                        </>
-                    )}
-                    <div className="flex justify-end gap-2 mt-3">
-                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setMode(null)}>Back</button>
-                        <button type="button" className={`btn btn-sm ${mode === 'approve' ? 'btn-primary' : 'btn-danger'}`} disabled={busy || (mode === 'reject' && !note.trim())} onClick={submit}>
-                            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{mode === 'approve' ? 'Approve and cancel ride' : 'Reject request'}
-                        </button>
+        <section className="card overflow-hidden">
+            <div className="flex flex-col gap-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                    <div>
+                        <h2 className="text-lg font-semibold text-fg">{request.reasonLabel || REASONS[request.reason] || 'No reason given'}</h2>
+                        <Link to={`/rides?ride=${request.id}`} title={request.id} className="link font-mono text-xs">{shortRideId(request.id)}</Link>
                     </div>
+                    <p className="text-sm text-fg-2" title={formatDateTime(request.createdAt)}>
+                        Waiting <strong className="font-semibold text-warn">{waited(request.createdAt, now)}</strong>
+                    </p>
                 </div>
-            )}
+                {request.otherMessage && <blockquote className="rounded-lg bg-raised px-3.5 py-3 whitespace-pre-wrap text-fg">“{request.otherMessage}”</blockquote>}
+                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <Fact label="Driver" value={driverName} />
+                    <Fact label="Customer" value={plainOrNull(request.userName) || plainOrNull(people?.customer?.name) || 'Unknown'} />
+                    <Fact label="Service" value={vehicleLabel(request.serviceType)} />
+                    <Fact label="Trip stage when sent" value={request.rideStatus ? statusLabel(request.rideStatus) : null} />
+                </dl>
+                <div className="flex flex-wrap gap-2.5 max-sm:flex-col">
+                    <CallButton who="driver" phone={driverPhone} loading={!people} />
+                    <CallButton who="customer" phone={customerPhone} loading={!people} />
+                </div>
+                {rideOver && (
+                    <Banner tone="warn">
+                        {ride ? `This ride is already ${statusLabel(ride.status).toLowerCase()}. Check before approving.` : 'The ride record no longer exists.'}
+                    </Banner>
+                )}
+            </div>
+
+            <div className="border-t border-line bg-raised/60 p-4 sm:px-5">
+                {!mode ? (
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <button type="button" className="btn btn-danger" onClick={() => setMode('reject')}><X /> Reject</button>
+                        <button type="button" className="btn btn-primary" onClick={() => setMode('approve')}><Check /> Approve</button>
+                    </div>
+                ) : (
+                    <>
+                        {mode === 'approve' ? <p className="text-sm text-fg-2">This cancels the ride for both the driver and the customer.</p> : (
+                            <Field label="Why the trip should continue" htmlFor={`rej-${request.id}`} hint="The driver is told to continue and may send a new request.">
+                                <input id={`rej-${request.id}`} className="field" autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
+                            </Field>
+                        )}
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setMode(null)}>Back</button>
+                            <button type="button" className={`btn ${mode === 'approve' ? 'btn-primary' : 'btn-alarm'}`} disabled={busy || (mode === 'reject' && !note.trim())} onClick={submit}>
+                                {busy && <Spinner />}{mode === 'approve' ? 'Approve and cancel ride' : 'Reject request'}
+                            </button>
+                        </div>
+                    </>
+                )}
+            </div>
         </section>
     );
 }

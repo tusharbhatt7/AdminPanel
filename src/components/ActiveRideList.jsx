@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Search, ArrowDownUp, ChevronRight, AlertCircle, MapPinOff, User } from 'lucide-react';
+import { MapPinOff } from 'lucide-react';
 import { statusLabel, statusTone, formatCurrency, toDate } from '../lib/rideStatus';
 import { AWAITING_STATUSES, IN_PROGRESS_STATUSES, worstTone } from '../lib/activeRides';
-import { StatusChip, Avatar, VehicleBadge } from './RideBits';
-import { toneText, toneBgSoft, toneBorder } from '../lib/tones';
+import { toneText } from '../lib/tones';
+import { vehicleLabel } from '../lib/vehicles';
+import { Empty, Plate, SearchField, Tabs } from './ui';
 
 const SORTS = {
     latest: { label: 'Latest', compare: (a, b) => b.requestedMs - a.requestedMs },
@@ -11,19 +12,18 @@ const SORTS = {
     fare: { label: 'Highest fare', compare: (a, b) => (b.ride.fare ?? 0) - (a.ride.fare ?? 0) },
 };
 
-const matchesTab = (entry, tab) => {
-    if (tab === 'issues') return entry.issues.length > 0;
-    if (tab === 'awaiting') return AWAITING_STATUSES.includes(entry.ride.status);
-    if (tab === 'progress') return IN_PROGRESS_STATUSES.includes(entry.ride.status);
-    return true;
+const TAB_MATCH = {
+    all: () => true,
+    awaiting: (entry) => AWAITING_STATUSES.includes(entry.ride.status),
+    progress: (entry) => IN_PROGRESS_STATUSES.includes(entry.ride.status),
+    issues: (entry) => entry.issues.length > 0,
 };
 
-const clockTime = (value) => {
-    const d = toDate(value);
-    return d ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—';
-};
+const clockTime = (value) =>
+    toDate(value)?.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) ?? 'Time not recorded';
 
-export default function ActiveRideList({ entries, loading, selectedId, onSelect }) {
+/** The queue: every ride in flight, with the ones in trouble saying so. */
+export default function ActiveRideList({ entries, loading, selectedId, onSelect, className = '' }) {
     const [tab, setTab] = useState('all');
     const [sort, setSort] = useState('latest');
     const [search, setSearch] = useState('');
@@ -34,17 +34,18 @@ export default function ActiveRideList({ entries, loading, selectedId, onSelect 
         [entries],
     );
 
-    const counts = useMemo(() => ({
-        all: entries.length,
-        awaiting: entries.filter((e) => matchesTab(e, 'awaiting')).length,
-        progress: entries.filter((e) => matchesTab(e, 'progress')).length,
-        issues: entries.filter((e) => matchesTab(e, 'issues')).length,
-    }), [entries]);
+    const count = (key) => entries.filter(TAB_MATCH[key]).length;
+    const tabs = [
+        { key: 'all', label: 'All', count: count('all') },
+        { key: 'awaiting', label: 'Awaiting', count: count('awaiting') },
+        { key: 'progress', label: 'In progress', count: count('progress') },
+        { key: 'issues', label: 'Issues', count: count('issues'), tone: count('issues') ? 'danger' : undefined },
+    ];
 
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
         return entries
-            .filter((e) => matchesTab(e, tab))
+            .filter(TAB_MATCH[tab])
             .filter((e) => vehicle === 'all' || e.ride.vehicleType === vehicle)
             .filter((e) => !q || [
                 e.ride.id, e.ride.shortId, e.ride.customerName, e.ride.customerEmail, e.ride.customerPhone,
@@ -53,83 +54,39 @@ export default function ActiveRideList({ entries, loading, selectedId, onSelect 
             .sort(SORTS[sort].compare);
     }, [entries, tab, sort, search, vehicle]);
 
-    const TABS = [
-        { key: 'all', label: 'All', count: counts.all },
-        { key: 'awaiting', label: 'Awaiting', count: counts.awaiting },
-        { key: 'progress', label: 'In Progress', count: counts.progress },
-        { key: 'issues', label: 'Issues', count: counts.issues, tone: counts.issues > 0 ? 'danger' : null },
-    ];
-
     return (
-        <div className="flex flex-col border rounded-xl bg-surface border-line lift min-w-0">
-            {/* Search + filters */}
-            <div className="flex flex-col gap-2 p-3 border-b border-line">
-                <div className="relative">
-                    <Search className="absolute w-3.5 h-3.5 -translate-y-1/2 left-3 top-1/2 text-fg-3 pointer-events-none" />
-                    <input
-                        type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search by ride ID, customer, driver…"
-                        className="field pl-8"
-                    />
-                </div>
-                <div className="flex items-center gap-2">
-                    <select
-                        value={vehicle} onChange={(e) => setVehicle(e.target.value)}
-                        aria-label="Filter by vehicle type"
-                        className="field w-auto py-1.5 text-[12px]"
-                    >
-                        <option value="all">Vehicle type</option>
-                        {vehicleTypes.map((v) => <option key={v} value={v}>{v}</option>)}
+        <section className={`card flex flex-col overflow-hidden xl:sticky xl:top-0 xl:max-h-[calc(100dvh-7rem)] ${className}`}>
+            <div className="flex flex-col gap-2.5 p-4 pb-1">
+                <SearchField value={search} onChange={setSearch} placeholder="Search ride, customer or driver" className="w-full" />
+                <div className="flex items-center justify-between gap-2">
+                    <select value={vehicle} onChange={(e) => setVehicle(e.target.value)} aria-label="Vehicle type" className="field w-auto">
+                        <option value="all">All vehicles</option>
+                        {vehicleTypes.map((v) => <option key={v} value={v}>{vehicleLabel(v)}</option>)}
                     </select>
-                    <label className="flex items-center gap-1 ml-auto text-fg-3">
-                        <ArrowDownUp className="w-3.5 h-3.5" />
-                        <select
-                            value={sort} onChange={(e) => setSort(e.target.value)}
-                            aria-label="Sort rides" className="field w-auto py-1.5 text-[12px]"
-                        >
-                            {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                        </select>
-                    </label>
+                    <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort rides" className="field w-auto">
+                        {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
                 </div>
             </div>
 
-            {/* Tabs — underline on the active one, as drawn */}
-            <div className="flex gap-4 px-3 overflow-x-auto border-b border-line">
-                {TABS.map((t) => (
-                    <button
-                        key={t.key} type="button" onClick={() => setTab(t.key)}
-                        className={`py-2.5 text-[13px] font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                            tab === t.key
-                                ? 'border-info text-info'
-                                : 'border-transparent text-fg-3 hover:text-fg'
-                        }`}
-                    >
-                        {t.label}
-                        <span className={`ml-1 tabular ${t.tone ? toneText(t.tone) : ''}`}>({t.count})</span>
-                    </button>
-                ))}
-            </div>
+            <Tabs label="Ride stage" tabs={tabs} value={tab} onChange={setTab} className="shrink-0 px-4" />
 
-            <div className="flex flex-col p-2 gap-1.5 lg:max-h-[calc(100vh-24rem)] lg:overflow-y-auto">
-                {loading ? (
-                    Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-[4.75rem] skeleton rounded-xl" />)
-                ) : rows.length === 0 ? (
-                    <div className="py-12 text-center">
-                        <MapPinOff className="w-6 h-6 mx-auto mb-2 text-fg-3 opacity-50" />
-                        <p className="text-[13px] text-fg-3">
-                            {entries.length === 0 ? 'No rides in flight right now.' : 'No rides match these filters.'}
-                        </p>
-                    </div>
-                ) : rows.map((entry) => (
-                    <RideRow
-                        key={entry.ride.id}
-                        entry={entry}
-                        selected={entry.ride.id === selectedId}
-                        onSelect={() => onSelect(entry.ride.id)}
-                    />
-                ))}
-            </div>
-        </div>
+            {loading ? (
+                <div role="status" aria-label="Loading" className="flex flex-col gap-3 p-4">
+                    {Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-[4.25rem]" />)}
+                </div>
+            ) : rows.length === 0 ? (
+                <Empty icon={MapPinOff} title={entries.length === 0 ? 'No rides in flight right now' : 'No rides match these filters'} />
+            ) : (
+                <ul className="divide-y divide-line xl:min-h-0 xl:overflow-y-auto">
+                    {rows.map((entry) => (
+                        <li key={entry.ride.id}>
+                            <RideRow entry={entry} selected={entry.ride.id === selectedId} onSelect={() => onSelect(entry.ride.id)} />
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
     );
 }
 
@@ -137,75 +94,40 @@ function RideRow({ entry, selected, onSelect }) {
     const { ride, issues } = entry;
     const issueTone = worstTone(issues);
 
-    // The chip carries the problem when there is one and the status otherwise —
-    // a dispatcher scanning the queue needs to see "Location Not Updating", not
-    // "In Progress", on the ride that needs them.
-    const chipTone = issueTone ?? statusTone(ride.status);
-    const chipLabel = issues[0]?.label ?? statusLabel(ride.status);
-
-    // A troubled ride is tinted and outlined; a healthy one is a plain row.
-    // Selection always wins, so the row you are reading is never ambiguous.
-    const shell = selected
-        ? 'bg-info-soft border-info'
-        : issueTone
-            ? `${toneBgSoft(issueTone)} ${toneBorder(issueTone)}`
-            : 'bg-surface border-transparent hover:bg-raised';
+    // The pill carries the problem when there is one and the status otherwise:
+    // someone scanning the queue needs to see "Location not updating", not
+    // "In progress", on the ride that needs them.
+    const label = issues[0]?.label ?? statusLabel(ride.status);
+    const tone = issueTone ?? statusTone(ride.status);
+    const eta = ride.pickupEtaMinutes !== null && AWAITING_STATUSES.includes(ride.status) ? `ETA ${ride.pickupEtaMinutes} min` : null;
 
     return (
         <button
-            type="button" onClick={onSelect}
-            className={`w-full p-3 text-left border rounded-xl transition-colors ${shell}`}
+            type="button" onClick={onSelect} aria-pressed={selected}
+            className={`block w-full px-4 py-3 text-left -outline-offset-2 transition-colors duration-150 ${selected ? 'bg-info-soft' : 'hover:bg-hover'}`}
         >
-            <div className="flex items-center gap-2">
-                <span className="text-[14px] font-bold text-fg">{ride.shortId}</span>
-                <StatusChip label={chipLabel} tone={chipTone} size="sm" />
-                <span className="ml-auto text-[11px] text-fg-3 shrink-0">{clockTime(ride.requestTime)}</span>
-            </div>
-
-            <div className="flex items-center gap-2.5 mt-2">
-                {/* A ride carries userEmail but no name, so the email is
-                    the fallback label rather than the word "Customer" on
-                    every row. */}
-                <Avatar name={ride.customerName || ride.customerEmail} size={36} />
-                <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium truncate text-fg">
-                        {ride.customerName || ride.customerEmail || 'Customer'}
-                    </p>
-                    <p className="flex items-center gap-1 text-[11px] truncate text-fg-3">
-                        <User className="w-3 h-3 shrink-0" />
-                        {ride.driverName || 'Unassigned'}
-                    </p>
-                </div>
-
-                <div className="items-center hidden gap-2 sm:flex shrink-0">
-                    <VehicleBadge vehicleType={ride.vehicleType} size={32} />
-                    <div className="min-w-0">
-                        <p className="text-[12px] truncate text-fg">{ride.vehicleDisplayName || ride.vehicleType || '—'}</p>
-                        <p className="font-mono text-[10px] truncate text-fg-3">{ride.vehicleNumber || '—'}</p>
-                    </div>
-                </div>
-
-                {/* A fixed width here is what keeps the vehicle column
-                    aligned down the queue. Sized to content, this block is
-                    wider on a row carrying "No location (5 min)" than on one
-                    showing only a fare, and every row above and below it
-                    shifted to match — the list looked ragged. */}
-                <div className="text-right shrink-0 w-[8.5rem]">
-                    <p className="text-[14px] font-bold text-fg">{formatCurrency(ride.fare)}</p>
-                    {issues.length > 0 ? (
-                        <p className={`flex items-center justify-end gap-1 text-[11px] font-medium ${toneText(issueTone)}`}>
-                            <AlertCircle className="w-3 h-3 shrink-0" />
-                            {issues[0].short ?? issues[0].label}
-                        </p>
-                    ) : ride.pickupEtaMinutes != null && AWAITING_STATUSES.includes(ride.status) ? (
-                        <p className="flex items-center justify-end gap-1 text-[11px] text-info">
-                            <span className="w-1.5 h-1.5 rounded-full bg-info" /> ETA {ride.pickupEtaMinutes} min
-                        </p>
-                    ) : null}
-                </div>
-
-                <ChevronRight className={`w-4 h-4 shrink-0 ${issueTone ? toneText(issueTone) : 'text-fg-3'}`} />
-            </div>
+            <span className="flex items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-fg">{ride.shortId}</span>
+                <span className={`pill pill-${tone}`}>{label}</span>
+                <span className="ml-auto shrink-0 text-xs text-fg-3">{clockTime(ride.requestTime)}</span>
+            </span>
+            <span className="mt-2 flex items-end justify-between gap-3">
+                <span className="min-w-0">
+                    {/* A ride carries an email but no name, so the email is the
+                        fallback rather than the word "Customer" on every row. */}
+                    <span className="block truncate text-sm font-medium text-fg">{ride.customerName || ride.customerEmail || 'Customer'}</span>
+                    <span className="block truncate text-xs text-fg-2">
+                        {[ride.driverName ?? 'Unassigned', vehicleLabel(ride.vehicleType)].filter(Boolean).join(', ')}
+                    </span>
+                </span>
+                <span className="flex shrink-0 items-end gap-3">
+                    <Plate value={ride.raw.vehicleNumber} />
+                    <span className="min-w-[4.5rem] text-right">
+                        <span className="block text-sm font-semibold text-fg">{formatCurrency(ride.fare)}</span>
+                        <span className={`block text-xs ${issueTone ? toneText(issueTone) : 'text-fg-2'}`}>{issues[0]?.short ?? eta ?? '\u00a0'}</span>
+                    </span>
+                </span>
+            </span>
         </button>
     );
 }

@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 import { MessageSquare, Send } from 'lucide-react';
 import CallButton from '../components/CallButton';
 import CaseSteps from '../components/CaseSteps';
-import { PageHeader, LoadError, Empty, Loading, RideFacts } from '../components/CaseBits';
+import { CaseColumns, CaseItem, RideFacts } from '../components/CaseBits';
+import { Empty, Field, LoadError, PageHeader, SkeletonCards } from '../components/ui';
 import { useAuth } from '../lib/useAuth';
 import { useCases } from '../lib/useCases';
 import { useNow } from '../lib/useNow';
@@ -28,20 +29,22 @@ export default function Complaints() {
     const rows = [...unresolved, ...finished]
         .filter((c) => (!status || c.status === status) && (!role || c.role === role) && (!category || c.category === category))
         .sort((a, b) => (toDate(b.createdAt)?.getTime() ?? 0) - (toDate(a.createdAt)?.getTime() ?? 0));
-    const [selected, select] = useSelection('complaint', rows);
+    const { selected, select, chosen, unchoose } = useSelection('complaint', rows);
     const filtering = status || role || category;
 
+    const older = hasMore && <button type="button" className="btn btn-default" onClick={loadMore}>Load older complaints</button>;
+
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
             <PageHeader title="Complaints">Raised by riders and drivers. They see the status and your reply in their app.</PageHeader>
 
-            <div className="flex flex-wrap gap-2">
-                <select aria-label="Filter by status" className="w-auto field" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <div className="flex flex-wrap items-center gap-2.5">
+                <select aria-label="Status" className="field w-auto max-sm:flex-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
                     <option value="">All statuses</option>
                     {Object.entries(CASE_STATUS).map(([key, m]) => <option key={key} value={key}>{m.label}</option>)}
                 </select>
                 <select
-                    aria-label="Filter by role" className="w-auto field" value={role}
+                    aria-label="Raised by" className="field w-auto max-sm:flex-auto" value={role}
                     onChange={(e) => {
                         const next = e.target.value;
                         setRole(next);
@@ -54,37 +57,43 @@ export default function Complaints() {
                     <option value="customer">Riders</option>
                     <option value="driver">Drivers</option>
                 </select>
-                <select aria-label="Filter by category" className="w-auto field" value={category} onChange={(e) => setCategory(e.target.value)}>
+                <select aria-label="Category" className="field w-auto max-sm:w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
                     <option value="">All categories</option>
                     {categories.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
+                {!loading && <p className="text-sm text-fg-2 sm:ml-auto"><span className="font-semibold text-fg">{rows.length}</span> {rows.length === 1 ? 'complaint' : 'complaints'}</p>}
             </div>
 
             {error && <LoadError what="Some complaints" error={error} />}
-            {loading ? <Loading /> : (
-                <div className={selected ? 'grid gap-4 lg:grid-cols-[340px_1fr]' : 'flex flex-col gap-2'}>
-                    <div className="flex flex-col gap-2">
-                        {rows.map((c) => {
-                            const meta = caseStatusMeta(c.status);
-                            return (
-                                <button
-                                    key={c.id} type="button" aria-pressed={c.id === selected.id}
-                                    onClick={() => select(c.id)}
-                                    className={`p-3 text-left border rounded-xl bg-surface ${c.id === selected.id ? 'border-brand' : 'border-line hover:border-line-strong'}`}
-                                >
-                                    <span className="flex items-center justify-between gap-2">
-                                        <span className="text-[14px] font-semibold text-fg truncate">{c.category || 'No category'}</span>
-                                        <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
-                                    </span>
-                                    <span className="block text-[12px] text-fg-2 truncate">{c.name || 'Unknown'} · {roleLabel(c.role)} · {formatAge(c.createdAt)}</span>
-                                </button>
-                            );
-                        })}
-                        {!rows.length && !error && <Empty icon={MessageSquare}>{filtering ? 'No loaded complaints match these filters.' : 'No complaints.'}</Empty>}
-                        {hasMore && <button type="button" className="btn btn-default btn-sm" onClick={loadMore}>Load older complaints</button>}
+            {loading ? <SkeletonCards /> : !rows.length ? (
+                !error && (
+                    <div className="card">
+                        <Empty icon={MessageSquare} title={filtering ? 'No loaded complaints match these filters' : 'No complaints'} action={older} />
                     </div>
-                    {selected && <ComplaintDetail key={selected.id} complaint={selected} />}
-                </div>
+                )
+            ) : (
+                <CaseColumns
+                    showCase={chosen} onBack={unchoose} backLabel="All complaints"
+                    list={(
+                        <>
+                            {rows.map((c) => {
+                                const meta = caseStatusMeta(c.status);
+                                return (
+                                    <CaseItem key={c.id} selected={c.id === selected.id} onSelect={() => select(c.id)}>
+                                        <span className="flex items-center justify-between gap-2">
+                                            <span className="truncate font-semibold text-fg">{c.category || 'No category'}</span>
+                                            <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
+                                        </span>
+                                        <span className="block truncate text-sm text-fg-2">{c.name || 'Unknown'}, {roleLabel(c.role).toLowerCase()}, {formatAge(c.createdAt)}</span>
+                                    </CaseItem>
+                                );
+                            })}
+                            {older}
+                        </>
+                    )}
+                >
+                    <ComplaintDetail key={selected.id} complaint={selected} />
+                </CaseColumns>
             )}
         </div>
     );
@@ -113,38 +122,45 @@ function ComplaintDetail({ complaint }) {
     };
 
     return (
-        <section className="flex flex-col gap-4 p-4 border rounded-xl bg-surface border-line lift h-fit">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 className="text-[18px] font-bold text-fg">{complaint.category || 'Complaint'}</h2>
-                    <p className="text-[13px] text-fg-2">{complaint.name || 'Unknown'} · {roleLabel(complaint.role)} · {formatDateTime(complaint.createdAt)}</p>
+        <section className="card overflow-hidden">
+            <div className="flex flex-col gap-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 className="text-xl font-semibold text-fg">{complaint.category || 'Complaint'}</h2>
+                        <p className="text-fg-2">{complaint.name || 'Unknown'}, {roleLabel(complaint.role).toLowerCase()}, {formatDateTime(complaint.createdAt)}</p>
+                    </div>
+                    <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
                 </div>
-                <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
+                <p className="max-w-[70ch] whitespace-pre-wrap text-fg">{complaint.description || 'No description given.'}</p>
+                <div><CallButton who={roleLabel(complaint.role).toLowerCase()} phone={complaint.phone} /></div>
             </div>
-            <p className="text-[14px] leading-relaxed whitespace-pre-wrap text-fg">{complaint.description || 'No description given.'}</p>
-            <CallButton who={roleLabel(complaint.role).toLowerCase()} phone={complaint.phone} />
-            <RideFacts record={complaint} />
-            <div className="pt-4 border-t border-line">
-                <label className="field-label" htmlFor="complaint-reply">Reply from FirstCabs</label>
-                <textarea id="complaint-reply" className="field" rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="They will read this in their app" />
-                {complaint.repliedAt && <p className="mt-1 text-[12px] text-fg-3">Last replied {formatDateTime(complaint.repliedAt)} by {complaint.repliedBy}</p>}
+            <div className="border-t border-line p-4 sm:p-5"><RideFacts record={complaint} /></div>
+            <div className="border-t border-line p-4 sm:p-5">
+                <Field
+                    label="Reply from FirstCabs" htmlFor="complaint-reply"
+                    hint={complaint.repliedAt ? `Last replied ${formatDateTime(complaint.repliedAt)} by ${complaint.repliedBy}` : 'They read this in their app.'}
+                >
+                    <textarea id="complaint-reply" className="field" rows={4} value={reply} onChange={(e) => setReply(e.target.value)} />
+                </Field>
                 <button
-                    type="button" className="mt-2 btn btn-primary btn-sm" disabled={busy || !text || text === complaint.adminReply}
+                    type="button" className="btn btn-primary mt-3" disabled={busy || !text || text === complaint.adminReply}
                     onClick={() => run(
                         () => replyToComplaint(complaint.id, text, actor.email || actor.uid),
                         { action: AUDIT_ACTIONS.COMPLAINT_REPLIED, metadata: { reply: text } }, 'Reply sent',
                     )}
                 >
-                    <Send className="w-3.5 h-3.5" /> {complaint.adminReply ? 'Update reply' : 'Send reply'}
+                    <Send /> {complaint.adminReply ? 'Update reply' : 'Send reply'}
                 </button>
             </div>
-            <CaseSteps
-                status={complaint.status} busy={busy}
-                onStep={(to) => run(
-                    () => setComplaintStatus(complaint.id, to),
-                    { action: AUDIT_ACTIONS.COMPLAINT_UPDATED, metadata: { from: complaint.status, to } }, `Marked ${caseStatusMeta(to).label.toLowerCase()}`,
-                )}
-            />
+            <div className="border-t border-line bg-raised/60 p-4 empty:hidden sm:px-5">
+                <CaseSteps
+                    status={complaint.status} busy={busy}
+                    onStep={(to) => run(
+                        () => setComplaintStatus(complaint.id, to),
+                        { action: AUDIT_ACTIONS.COMPLAINT_UPDATED, metadata: { from: complaint.status, to } }, `Marked ${caseStatusMeta(to).label.toLowerCase()}`,
+                    )}
+                />
+            </div>
         </section>
     );
 }

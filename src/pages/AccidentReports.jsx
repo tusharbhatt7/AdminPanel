@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 import { ShieldCheck, HeartPulse } from 'lucide-react';
 import CallButton from '../components/CallButton';
 import CaseSteps from '../components/CaseSteps';
-import { PageHeader, LoadError, Empty, Loading, RideFacts, IncidentMap } from '../components/CaseBits';
+import { CaseColumns, CaseItem, IncidentMap, RideFacts } from '../components/CaseBits';
+import { Empty, Field, LoadError, PageHeader, SkeletonCards } from '../components/ui';
 import { useAuth } from '../lib/useAuth';
 import { useCases } from '../lib/useCases';
 import { useNow } from '../lib/useNow';
@@ -18,38 +19,42 @@ export default function AccidentReports() {
     useNow();
 
     const rows = [...unresolved, ...finished];
-    const [selected, select] = useSelection('report', rows);
+    const { selected, select, chosen, unchoose } = useSelection('report', rows);
 
     return (
-        <div className="flex flex-col gap-4">
-            <PageHeader title="Accident Reports">Filed by riders and drivers. Open reports come first.</PageHeader>
+        <div className="flex flex-col gap-5">
+            <PageHeader title="Accident reports">Filed by riders and drivers. Open reports come first.</PageHeader>
             {error && <LoadError what="Some reports" error={error} />}
-            {loading ? <Loading /> : !rows.length ? (!error && <Empty icon={ShieldCheck}>No accident reports.</Empty>) : (
-                <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-                    <div className="flex flex-col gap-2">
-                        {rows.map((r) => {
-                            const meta = caseStatusMeta(r.status);
-                            const injured = r.anyoneInjured === true;
-                            return (
-                                <button
-                                    key={r.id} type="button" aria-pressed={r.id === selected.id}
-                                    onClick={() => select(r.id)}
-                                    className={`p-3 text-left border rounded-xl ${injured ? 'bg-danger-soft' : 'bg-surface'} ${
-                                        r.id === selected.id ? 'border-brand' : injured ? 'border-danger/40' : 'border-line'}`}
-                                >
-                                    <span className="flex items-center justify-between gap-2">
-                                        <span className="text-[14px] font-semibold text-fg truncate">{r.name || 'Unknown'}</span>
-                                        <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
-                                    </span>
-                                    <span className="block text-[12px] text-fg-2">{roleLabel(r.role)} · {formatAge(r.createdAt)}</span>
-                                    {injured && <span className="flex items-center gap-1 mt-1 text-[12px] font-semibold text-danger"><HeartPulse className="w-3.5 h-3.5" /> Someone is injured</span>}
-                                </button>
-                            );
-                        })}
-                        {hasMore && <button type="button" className="btn btn-default btn-sm" onClick={loadMore}>Load older reports</button>}
-                    </div>
+            {loading ? <SkeletonCards /> : !rows.length ? (
+                !error && <div className="card"><Empty icon={ShieldCheck} title="No accident reports" /></div>
+            ) : (
+                <CaseColumns
+                    showCase={chosen} onBack={unchoose} backLabel="All reports"
+                    list={(
+                        <>
+                            {rows.map((r) => {
+                                const meta = caseStatusMeta(r.status);
+                                return (
+                                    <CaseItem key={r.id} selected={r.id === selected.id} onSelect={() => select(r.id)}>
+                                        <span className="flex items-center justify-between gap-2">
+                                            <span className="truncate font-semibold text-fg">{r.name || 'Unknown'}</span>
+                                            <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
+                                        </span>
+                                        <span className="block text-sm text-fg-2">{roleLabel(r.role)}, {formatAge(r.createdAt)}</span>
+                                        {r.anyoneInjured === true && (
+                                            <span className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-danger">
+                                                <HeartPulse className="size-4" aria-hidden="true" /> Someone is injured
+                                            </span>
+                                        )}
+                                    </CaseItem>
+                                );
+                            })}
+                            {hasMore && <button type="button" className="btn btn-default" onClick={loadMore}>Load older reports</button>}
+                        </>
+                    )}
+                >
                     <ReportDetail key={selected.id} report={selected} />
-                </div>
+                </CaseColumns>
             )}
         </div>
     );
@@ -82,32 +87,37 @@ function ReportDetail({ report }) {
     };
 
     return (
-        <section className="flex flex-col gap-4 p-4 border rounded-xl bg-surface border-line lift">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 className="text-[18px] font-bold text-fg">{report.name || 'Unknown'}</h2>
-                    <p className="text-[13px] text-fg-2">{roleLabel(report.role)} · {formatDateTime(report.createdAt)}</p>
+        <section className="card overflow-hidden">
+            <div className="flex flex-col gap-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 className="text-xl font-semibold text-fg">{report.name || 'Unknown'}</h2>
+                        <p className="text-fg-2">{roleLabel(report.role)}, {formatDateTime(report.createdAt)}</p>
+                    </div>
+                    <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
                 </div>
-                <span className={`pill pill-${meta.tone}`}>{meta.label}</span>
+                <div className="flex flex-wrap gap-2">
+                    <span className={`pill pill-tag ${report.anyoneInjured ? 'pill-danger' : 'pill-neutral'}`}>{report.anyoneInjured ? 'Someone injured' : 'No injuries reported'}</span>
+                    <span className={`pill pill-tag ${report.vehicleDamaged ? 'pill-warn' : 'pill-neutral'}`}>{report.vehicleDamaged ? 'Vehicle damaged' : 'No vehicle damage'}</span>
+                </div>
+                <p className="max-w-[70ch] whitespace-pre-wrap text-fg">{report.description || 'No description given.'}</p>
+                <div><CallButton who={roleLabel(report.role).toLowerCase()} phone={report.phone} primary /></div>
             </div>
-            <div className="flex flex-wrap gap-2">
-                <span className={`pill ${report.anyoneInjured ? 'pill-danger' : 'pill-neutral'}`}>{report.anyoneInjured ? 'Someone injured' : 'No injuries reported'}</span>
-                <span className={`pill ${report.vehicleDamaged ? 'pill-warn' : 'pill-neutral'}`}>{report.vehicleDamaged ? 'Vehicle damaged' : 'No vehicle damage'}</span>
+            <div className="border-t border-line"><IncidentMap record={report} /></div>
+            <div className="border-t border-line p-4 sm:p-5"><RideFacts record={report} /></div>
+            <div className="border-t border-line p-4 sm:p-5">
+                <Field label="Internal note" htmlFor="accident-note" hint="Only the admin team sees this.">
+                    <textarea id="accident-note" className="field" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+                </Field>
+                <button type="button" className="btn btn-default mt-3" disabled={busy || !noteChanged} onClick={() => save({ adminNote: note.trim() }, 'Note saved')}>Save note</button>
             </div>
-            <p className="text-[14px] leading-relaxed whitespace-pre-wrap text-fg">{report.description || 'No description given.'}</p>
-            <CallButton who={roleLabel(report.role).toLowerCase()} phone={report.phone} primary />
-            <IncidentMap record={report} />
-            <RideFacts record={report} />
-            <div className="pt-4 border-t border-line">
-                <label className="field-label" htmlFor="accident-note">Internal note</label>
-                <textarea id="accident-note" className="field" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Only the admin team sees this" />
-                <button type="button" className="mt-2 btn btn-default btn-sm" disabled={busy || !noteChanged} onClick={() => save({ adminNote: note.trim() }, 'Note saved')}>Save note</button>
+            <div className="border-t border-line bg-raised/60 p-4 empty:hidden sm:px-5">
+                <CaseSteps
+                    status={report.status} busy={busy}
+                    // An unsaved note goes with the status change rather than being lost.
+                    onStep={(status) => save({ status, ...(noteChanged ? { adminNote: note.trim() } : {}) }, `Marked ${caseStatusMeta(status).label.toLowerCase()}`)}
+                />
             </div>
-            <CaseSteps
-                status={report.status} busy={busy}
-                // An unsaved note goes with the status change rather than being lost.
-                onStep={(status) => save({ status, ...(noteChanged ? { adminNote: note.trim() } : {}) }, `Marked ${caseStatusMeta(status).label.toLowerCase()}`)}
-            />
         </section>
     );
 }

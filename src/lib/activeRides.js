@@ -144,14 +144,14 @@ export const deriveIssues = (ride, position, nowMs = 0) => {
             // not run in months, the other means it has never been seen at
             // all, and they point at completely different investigations.
             issues.push({
-                key: 'driver_dormant', label: 'Driver Offline', tone: 'danger',
+                key: 'driver_dormant', label: 'Driver offline', tone: 'danger',
                 short: 'No recent location',
                 detail: `The driver app last reported ${formatAge(position.timestamp)}. `
                     + 'The stored position is too old to be where they are, so it is not shown on the map.',
             });
         } else if (!position) {
             issues.push({
-                key: 'no_signal', label: 'No Driver Signal', tone: 'danger',
+                key: 'no_signal', label: 'No driver signal', tone: 'danger',
                 short: 'No location',
                 detail: 'The driver app has never reported a position — not live, and no last-known position stored.',
             });
@@ -159,7 +159,7 @@ export const deriveIssues = (ride, position, nowMs = 0) => {
             const age = position.timestamp ? Math.round((now - position.timestamp) / 1000) : null;
             const ageText = age == null ? null : age < 120 ? `${age}s` : `${Math.round(age / 60)} min`;
             issues.push({
-                key: 'location_stale', label: 'Location Not Updating', tone: 'danger',
+                key: 'location_stale', label: 'Location not updating', tone: 'danger',
                 short: ageText ? `No location (${ageText})` : 'No location',
                 detail: ageText
                     ? `Last location received ${ageText} ago. Driver may have poor network, or the app is not running.`
@@ -186,7 +186,7 @@ export const deriveIssues = (ride, position, nowMs = 0) => {
         const waited = now - (toDate(ride.requestTime)?.getTime() ?? now);
         if (waited > UNASSIGNED_WARN_MS) {
             issues.push({
-                key: 'unassigned', label: 'No Driver Yet', tone: 'warn',
+                key: 'unassigned', label: 'No driver yet', tone: 'warn',
                 short: `Searching ${Math.round(waited / 60_000)} min`,
                 detail: `Searching for ${Math.round(waited / 60_000)} min with no driver accepting.`,
             });
@@ -196,7 +196,7 @@ export const deriveIssues = (ride, position, nowMs = 0) => {
     // Money.
     if (ride.paymentStatus === 'failed') {
         issues.push({
-            key: 'payment_failed', label: 'Payment Failed', tone: 'danger',
+            key: 'payment_failed', label: 'Payment failed', tone: 'danger',
             short: ride.paymentMode ? `Failed (${ride.paymentMode})` : 'Payment failed',
             detail: `Payment did not go through${ride.paymentMode ? ` (${ride.paymentMode})` : ''}.`,
         });
@@ -206,7 +206,7 @@ export const deriveIssues = (ride, position, nowMs = 0) => {
         const entry = ride.walletCredit?.[leg];
         if (entry?.status && !CREDIT_SETTLED.includes(entry.status)) {
             issues.push({
-                key: `credit_${leg}`, label: 'Payment Needs Review', tone: 'warn',
+                key: `credit_${leg}`, label: 'Payment needs review', tone: 'warn',
                 short: 'Wallet not credited',
                 detail: `The ${leg} payment did not reach the driver’s wallet (${entry.status.replace(/_/g, ' ')}).`,
             });

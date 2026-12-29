@@ -9,22 +9,21 @@ export default function CaseSteps({ status, busy, onStep }) {
 
     if (confirming && steps.includes(confirming)) {
         return (
-            <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[13px] text-fg-2">This cannot be reopened.</p>
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => onStep(confirming)}>{STEP_LABEL[confirming]}</button>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+                <p className="mr-auto text-sm text-fg-2">This cannot be reopened.</p>
+                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onStep(confirming)}>{STEP_LABEL[confirming]}</button>
             </div>
         );
     }
     return (
-        <div className="flex flex-wrap gap-2">
-            {steps.map((s) => (
+        <div className="flex flex-wrap justify-end gap-2">
+            {[...steps].reverse().map((step) => (
                 <button
-                    key={s} type="button" disabled={busy}
-                    className={`btn btn-sm ${s === 'closed' ? 'btn-default' : 'btn-primary'}`}
-                    onClick={() => (s === 'in_progress' ? onStep(s) : setConfirming(s))}
+                    key={step} type="button" disabled={busy} className={`btn ${step === 'closed' ? 'btn-default' : 'btn-primary'}`}
+                    onClick={() => (step === 'in_progress' ? onStep(step) : setConfirming(step))}
                 >
-                    {STEP_LABEL[s]}
+                    {STEP_LABEL[step]}
                 </button>
             ))}
         </div>

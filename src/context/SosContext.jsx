@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Siren, VolumeX, BellRing, WifiOff } from 'lucide-react';
+import { ArrowRight, BellRing, MapPin, MapPinOff, Siren, VolumeX, WifiOff } from 'lucide-react';
 import { SosContext } from './sosContextObject';
+import { Avatar } from '../components/ui';
 import { useAuth } from '../lib/useAuth';
+import { useOverlay } from '../lib/useOverlay';
+import { coordsOf } from '../lib/contact';
 import { PERMISSIONS } from '../lib/roles';
 import { listenActiveSos } from '../services/safetyService';
 import { enableSound, isSoundReady, onSoundStateChange, startSiren, stopSiren } from '../lib/siren';
@@ -88,58 +91,75 @@ export function SosProvider({ children }) {
         [alerts, enabled, status, soundReady, armSound, acknowledge],
     );
 
-    const first = ringing[0];
+    const acknowledgeAll = () => acknowledge(ringing.map((a) => a.id));
 
     return (
         <SosContext.Provider value={value}>
             {children}
 
             {enabled && status === 'error' && (
-                <div role="alert" className="fixed z-[60] bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 text-[13px] rounded-lg border bg-surface border-danger text-fg lift">
-                    <WifiOff className="w-4 h-4 text-danger" />
+                <div role="alert" className="fixed inset-x-3 bottom-4 z-[60] mx-auto flex w-fit items-center gap-2.5 rounded-xl bg-alarm px-4 py-3 text-sm font-medium text-white shadow-pop">
+                    <WifiOff className="size-4 shrink-0" aria-hidden="true" />
                     SOS alerts are not reaching this screen. Retrying…
                 </div>
             )}
 
-            {first && (
-                <div role="alertdialog" aria-modal="true" aria-label="SOS emergency" className="fixed inset-0 z-[70] grid p-4 place-items-center bg-danger/40 backdrop-blur-sm">
-                    <div className="w-full max-w-lg p-6 border-2 rounded-xl bg-surface border-danger lift">
-                        <div className="flex items-center gap-3">
-                            <span className="grid w-12 h-12 rounded-full place-items-center bg-danger-soft text-danger animate-pulse"><Siren className="w-6 h-6" /></span>
-                            <div>
-                                <h2 className="text-[20px] font-bold text-danger">SOS emergency</h2>
-                                <p className="text-[13px] text-fg-2">
-                                    {ringing.length === 1 ? 'Someone needs help now.' : `${ringing.length} people need help now.`}
-                                </p>
-                            </div>
-                        </div>
-                        <ul className="mt-4 overflow-y-auto divide-y max-h-60 divide-line">
-                            {ringing.map((a) => (
-                                <li key={a.id} className="py-2">
-                                    <p className="text-[15px] font-semibold text-fg">{a.name || 'Unknown'} <span className="font-normal text-fg-2">· {roleLabel(a.role)}</span></p>
-                                    <p className="text-[12px] text-fg-3">{formatAge(a.createdAt)}{a.rideId ? ' · on a ride' : ''}</p>
-                                </li>
-                            ))}
-                        </ul>
-                        <div className="flex flex-wrap gap-2 mt-5">
-                            <button
-                                type="button" autoFocus className="btn btn-primary"
-                                onClick={() => { acknowledge(ringing.map((a) => a.id)); navigate(`/safety?alert=${first.id}`); }}
-                            >
-                                Open and respond
-                            </button>
-                            <button type="button" className="btn btn-default" onClick={() => acknowledge(ringing.map((a) => a.id))}>
-                                <VolumeX className="w-4 h-4" /> Silence
-                            </button>
-                            {!soundReady && (
-                                <button type="button" className="btn btn-danger" onClick={armSound}>
-                                    <BellRing className="w-4 h-4" /> Sound is blocked. Turn on
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
+            {ringing.length > 0 && (
+                <SosAlarm
+                    alerts={ringing} soundReady={soundReady} onArmSound={armSound} onSilence={acknowledgeAll}
+                    onRespond={() => { acknowledgeAll(); navigate(`/safety?alert=${ringing[0].id}`); }}
+                />
             )}
         </SosContext.Provider>
+    );
+}
+
+/** Above everything else, and answered rather than dismissed: Escape does nothing. */
+function SosAlarm({ alerts, soundReady, onArmSound, onSilence, onRespond }) {
+    const ref = useOverlay();
+    // Someone mid-sentence would answer this with their next space or Enter, so
+    // for them the keyboard waits on the alarm itself, one Tab from its buttons.
+    const [typing] = useState(() => !!document.activeElement?.matches('input, textarea, select'));
+    return (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:items-center">
+            <div className="scrim" />
+            <div
+                ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="sos-title" tabIndex={-1}
+                className="dialog relative w-full max-w-md overflow-hidden rounded-2xl bg-surface shadow-pop outline-none"
+            >
+                <div className="flex items-center gap-3 bg-alarm px-5 py-3.5 text-white">
+                    <Siren className="size-6 shrink-0 animate-pulse" aria-hidden="true" />
+                    <h2 id="sos-title" className="text-lg font-semibold">{alerts.length === 1 ? 'SOS alert' : `${alerts.length} SOS alerts`}</h2>
+                    <span className="ml-auto text-sm">{formatAge(alerts[0].createdAt)}</span>
+                </div>
+
+                <ul className="max-h-[45dvh] divide-y divide-line overflow-y-auto px-5">
+                    {alerts.map((a) => {
+                        const located = !!coordsOf(a);
+                        const LocationIcon = located ? MapPin : MapPinOff;
+                        return (
+                            <li key={a.id} className="flex items-start gap-3.5 py-4">
+                                <Avatar name={a.name} size={48} className="bg-danger-soft text-danger" />
+                                <div className="min-w-0">
+                                    <p className="text-lg font-semibold text-fg">{a.name || 'Unknown'}</p>
+                                    <p className="text-sm text-fg-2">{roleLabel(a.role)}{a.rideId ? ', on a ride' : ''}{alerts.length > 1 && `, ${formatAge(a.createdAt)}`}</p>
+                                    <p className={`mt-1 flex items-center gap-1.5 text-sm ${located ? 'text-fg-2' : 'text-warn'}`}>
+                                        <LocationIcon className="size-4 shrink-0" aria-hidden="true" /> {located ? 'Location shared' : 'No location shared'}
+                                    </p>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+
+                <div className="flex flex-col gap-2 p-5 pt-1">
+                    <button type="button" autoFocus={!typing} className="btn btn-alarm btn-lg" onClick={onRespond}><ArrowRight /> Open and respond</button>
+                    <button type="button" className="btn btn-default btn-lg" onClick={onSilence}><VolumeX /> Silence this alarm</button>
+                    {!soundReady && (
+                        <button type="button" className="btn btn-ghost btn-lg" onClick={onArmSound}><BellRing /> Sound is blocked. Turn it on</button>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 }
