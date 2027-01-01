@@ -8,15 +8,15 @@ import { PageHeader } from './ui';
  */
 export default function EmptyModule({ title, collection, description, needs = [] }) {
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title={title}>This module is not built yet.</PageHeader>
 
-            <section className="card max-w-2xl p-5 sm:p-6">
+            <section className="card max-w-2xl p-4 sm:p-6">
                 <p className="max-w-[60ch] text-fg-2">{description}</p>
 
                 <dl className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-4 text-sm">
                     <dt className="text-fg-3">Backing collection</dt>
-                    <dd className="flex flex-wrap items-center gap-2.5">
+                    <dd className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs text-fg">{collection}</span>
                         <span className="pill pill-neutral">Does not exist</span>
                     </dd>

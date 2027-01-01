@@ -35,10 +35,10 @@ export default function Complaints() {
     const older = hasMore && <button type="button" className="btn btn-default" onClick={loadMore}>Load older complaints</button>;
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Complaints">Raised by riders and drivers. They see the status and your reply in their app.</PageHeader>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
                 <select aria-label="Status" className="field w-auto max-sm:flex-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
                     <option value="">All statuses</option>
                     {Object.entries(CASE_STATUS).map(([key, m]) => <option key={key} value={key}>{m.label}</option>)}

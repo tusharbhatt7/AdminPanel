@@ -150,7 +150,7 @@ export default function CustomerManagement() {
     const page = usePagination(rows, { resetKey: [search, presetKey, presetDays].join('|') });
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title="Customers"
                 actions={<ExportButton name="customers" rows={rows} toRow={csvRow} allowed={mayWrite} actor={actor} />}
@@ -178,7 +178,7 @@ export default function CustomerManagement() {
 
             {!error && (
                 <section className="card overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                         <SearchField value={search} onChange={setSearch} placeholder="Search name, phone or email" className="w-full md:max-w-xs" />
                         {!loading && (
                             <p className="ml-auto text-sm text-fg-2 max-md:w-full">

@@ -17,22 +17,22 @@ const wordsFor = (action) => WORDS[action.key]?.[action.count === 1 ? 0 : 1] ?? 
 /** What is waiting for somebody, each part a link to where it is handled. */
 export default function ActionRequired({ actions, loading = false }) {
     return (
-        <section className="card flex flex-col overflow-hidden lg:flex-row lg:items-stretch">
-            <h2 className="card-title flex shrink-0 items-center px-5 pt-3.5 lg:py-3.5">Action required</h2>
+        <section className="glass flex flex-col overflow-hidden lg:flex-row lg:items-stretch">
+            <h2 className="card-title flex shrink-0 items-center px-4 sm:px-6 pt-4 lg:py-3.5">Action required</h2>
 
             {loading ? (
-                <div className="flex-1 p-3.5"><div className="skeleton h-11" /></div>
+                <div className="flex-1 p-4"><div className="skeleton h-11" /></div>
             ) : actions.length === 0 ? (
-                <p className="flex items-center gap-2 px-5 pt-1.5 pb-4 text-sm text-fg-2 lg:border-l lg:border-line lg:py-3.5">
+                <p className="flex items-center gap-2 px-4 sm:px-6 pt-1.5 pb-4 text-sm text-fg-2 lg:border-l lg:border-white/10 lg:py-3.5">
                     <CheckCircle2 className="size-4 text-ok" aria-hidden="true" /> Nothing needs your attention right now.
                 </p>
             ) : (
                 // The negative margin tucks the outer hairlines under the card's edge,
                 // so the dividers stay right however the items wrap.
-                <ul className="-mr-px -mb-px grid flex-1 grid-cols-2 max-lg:mt-2.5 max-lg:border-t max-lg:border-line sm:grid-cols-3 lg:flex">
+                <ul className="-mr-px -mb-px grid flex-1 grid-cols-2 max-lg:mt-2.5 max-lg:border-t max-lg:border-white/10 sm:grid-cols-3 lg:flex">
                     {actions.map((action) => (
-                        <li key={action.key} className="flex min-w-0 flex-1 border-r border-b border-line lg:border-r-0 lg:border-l">
-                            <Link to={action.to} className="flex min-w-0 flex-1 flex-col px-5 py-3 -outline-offset-2 transition-colors duration-100 hover:bg-hover lg:px-4">
+                        <li key={action.key} className="flex min-w-0 flex-1 border-r border-b border-white/10 lg:border-r-0 lg:border-l">
+                            <Link to={action.to} className="flex min-w-0 flex-1 flex-col px-4 sm:px-6 py-3 -outline-offset-2 transition-colors duration-100 hover:bg-white/10 lg:px-4">
                                 <span className="flex items-center gap-2 text-lg font-semibold text-fg">
                                     <span className={`size-1.5 shrink-0 rounded-full ${toneDot(action.tone)}`} />
                                     {action.count.toLocaleString('en-IN')}

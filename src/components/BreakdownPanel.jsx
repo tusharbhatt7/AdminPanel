@@ -9,7 +9,7 @@ import { toneDot } from '../lib/tones';
  */
 export default function BreakdownPanel({ title, viewAllTo, items, loading = false }) {
     return (
-        <section className="card flex-1 p-5 pt-4">
+        <section className="card flex-1 p-4 sm:p-6">
             <header className="flex items-center justify-between gap-3">
                 <h2 className="card-title">{title}</h2>
                 {viewAllTo && <Link to={viewAllTo} className="link text-sm" aria-label={`View all, ${title.toLowerCase()}`}>View all</Link>}

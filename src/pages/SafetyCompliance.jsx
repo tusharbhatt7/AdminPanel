@@ -40,7 +40,7 @@ export default function SafetyCompliance() {
     const { selected, select, chosen, unchoose } = useSelection('alert', alerts);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title="SOS alerts"
                 actions={(
@@ -133,7 +133,7 @@ function AlertDetail({ alert }) {
                         <a href={tracking} target="_blank" rel="noopener noreferrer" className="btn btn-default"><ExternalLink /> Open live tracking</a>
                     )}
                 </div>
-                <div className="flex flex-wrap gap-2.5 max-sm:flex-col">
+                <div className="flex flex-wrap gap-2 max-sm:flex-col">
                     <CallButton who={roleLabel(alert.role).toLowerCase()} phone={alert.phone} primary size="lg" />
                     {other && <CallButton who={other.who} phone={other.phone} loading={other.loading} size="lg" />}
                 </div>
@@ -149,7 +149,7 @@ function AlertDetail({ alert }) {
                 )}
             </div>
 
-            <div className="flex flex-col gap-5 border-t border-line p-4 sm:p-5">
+            <div className="flex flex-col gap-6 border-t border-line p-4 sm:p-5">
                 <Recordings items={alert.recordings} />
                 <RideFacts record={alert}><Fact label="Device" value={PLATFORM[alert.platform] ?? alert.platform} /></RideFacts>
             </div>
@@ -230,7 +230,7 @@ function History({ status }) {
             {rows.map((a) => (
                 <li key={a.id}>
                     <details className="group">
-                        <summary className="flex list-none items-center gap-3 px-4 py-3.5 -outline-offset-2 hover:bg-hover sm:px-5 [&::-webkit-details-marker]:hidden">
+                        <summary className="flex list-none items-center gap-3 px-4 py-4 -outline-offset-2 hover:bg-hover sm:px-5 [&::-webkit-details-marker]:hidden">
                             <Avatar name={a.name} />
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm font-medium text-fg">{a.name || 'Unknown'}</span>
@@ -238,7 +238,7 @@ function History({ status }) {
                             </span>
                             <ChevronDown className="size-4 shrink-0 text-fg-3 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
                         </summary>
-                        <div className="flex flex-col gap-4 px-4 pt-1 pb-5 sm:px-5">
+                        <div className="flex flex-col gap-4 px-4 pt-1 pb-6 sm:px-5">
                             <div><CallButton who={roleLabel(a.role).toLowerCase()} phone={a.phone} /></div>
                             <dl className="grid grid-cols-2 gap-4 empty:hidden sm:grid-cols-3">
                                 <Fact label="Resolved by" value={status === 'resolved' ? a.resolvedBy : null} />

@@ -261,7 +261,7 @@ export default function DriverManagement() {
     const step = approving && approvalStep(approving);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title="Drivers"
                 actions={<ExportButton name="drivers" rows={rows} toRow={csvRow} allowed={mayWrite} actor={actor} />}
@@ -289,7 +289,7 @@ export default function DriverManagement() {
 
             {!error && (
                 <section className="card overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                         <SearchField value={search} onChange={setSearch} placeholder="Search name, phone, email or plate" className="w-full md:max-w-xs" />
                         <select value={vehicle} onChange={(e) => setVehicle(e.target.value)} aria-label="Vehicle" className="field w-auto max-md:flex-1">
                             <option value="All">All vehicles</option>

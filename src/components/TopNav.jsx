@@ -39,7 +39,7 @@ export default function TopNav({ onToggleNav, navExpanded, onOpenPalette, curren
     const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
     return (
-        <header className="flex h-[3.75rem] shrink-0 items-center gap-2 border-b border-line bg-surface px-2 sm:gap-3 sm:px-4 lg:pr-6">
+        <header className="frame dark flex h-16 shrink-0 items-center gap-2 border-b border-white/5 px-2 sm:gap-4 sm:px-4 lg:px-6">
             <button
                 type="button" onClick={onToggleNav} aria-expanded={navExpanded}
                 aria-label={navExpanded ? 'Hide navigation' : 'Show navigation'} className={ICON_BUTTON}
@@ -55,7 +55,7 @@ export default function TopNav({ onToggleNav, navExpanded, onOpenPalette, curren
 
             {/* Enter filters the ride list. ⌘K opens the palette, which resolves
                 a pasted id, phone or plate to the record itself. */}
-            <div className="relative hidden max-w-[27.5rem] flex-1 sm:block">
+            <div className="relative hidden max-w-md flex-1 sm:block">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
                 <input
                     id="global-search" type="search" placeholder="Search rides" aria-label="Search rides" autoComplete="off"
@@ -67,7 +67,7 @@ export default function TopNav({ onToggleNav, navExpanded, onOpenPalette, curren
                 />
                 <button
                     type="button" onClick={onOpenPalette} aria-label="Jump to a page or a record" title="Jump to a page or a record"
-                    className="tap absolute top-1/2 right-1.5 h-6 -translate-y-1/2 rounded-md border border-line-strong bg-raised px-1.5 text-2xs font-medium text-fg-2 hover:text-fg"
+                    className="tap absolute top-1/2 right-1.5 h-6 -translate-y-1/2 rounded-md border border-white/15 bg-white/10 px-1.5 text-2xs font-medium text-fg-2 transition-colors hover:text-fg"
                 >
                     {SHORTCUT}
                 </button>
@@ -89,7 +89,7 @@ export default function TopNav({ onToggleNav, navExpanded, onOpenPalette, curren
                         >
                             <Bell />
                             {pendingDrivers.length > 0 && (
-                                <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-alarm px-1 text-center text-[0.65625rem] leading-4 font-semibold text-white tabular-nums">
+                                <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-alarm px-1 text-center text-2xs leading-4 font-semibold text-white tabular-nums">
                                     {pendingDrivers.length > 99 ? '99+' : pendingDrivers.length}
                                 </span>
                             )}
@@ -127,11 +127,11 @@ export default function TopNav({ onToggleNav, navExpanded, onOpenPalette, curren
                     trigger={(props) => (
                         <button
                             {...props} aria-label={`Your account, ${name}`}
-                            className="flex h-11 items-center gap-2.5 rounded-lg px-1.5 text-left hover:bg-raised sm:ml-1 sm:px-2"
+                            className="flex h-11 items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors hover:bg-white/10 sm:ml-1 sm:px-2"
                         >
                             <Avatar name={name} size={32} className="bg-brand-soft text-brand-ink" />
                             <span className="hidden max-w-40 md:block">
-                                <span className="block truncate text-sm leading-[1.125rem] font-medium">{name}</span>
+                                <span className="block truncate text-sm font-medium">{name}</span>
                                 <span className="block truncate text-xs leading-4 text-fg-3">{roleName}</span>
                             </span>
                             <ChevronDown className="hidden size-4 text-fg-3 md:block" />

@@ -74,12 +74,12 @@ export default function Payments() {
     const total = rows.reduce((a, p) => a + (typeof p.amount === 'number' ? p.amount : 0), 0);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Payments">Razorpay transaction ledger.</PageHeader>
 
             {state.status === 'error' ? <LoadError error={state.error} what="Payments" /> : (
                 <section className="card overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                         <SearchField value={search} onChange={setSearch} placeholder="Search payment ID, customer or status" className="w-full md:max-w-sm" />
                         {state.status === 'ok' && (
                             <p className="ml-auto text-sm text-fg-2 max-md:w-full">

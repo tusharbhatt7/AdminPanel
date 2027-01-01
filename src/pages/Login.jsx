@@ -65,19 +65,19 @@ export default function Login() {
     const switchTo = (next) => { setMode(next); setError(null); };
 
     return (
-        <div className="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
-            <aside className="relative hidden flex-col justify-between overflow-hidden bg-nav p-12 pb-24 lg:flex">
+        <div className="canvas grid min-h-dvh lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+            <aside className="relative hidden flex-col justify-between streets overflow-hidden p-12 pb-24 lg:flex">
                 <p className="flex items-center gap-3 text-xl font-semibold text-white"><BrandMark size={40} /> FirstCabs</p>
-                <div className="max-w-[26rem]">
-                    <p className="text-3xl font-semibold text-balance text-white">The control room for every ride, driver and rupee.</p>
-                    <p className="mt-4 text-base text-nav-fg">Live rides, driver approvals, safety alerts and wallets in one place.</p>
+                <div className="max-w-lg">
+                    <p className="text-hero font-semibold text-balance text-white">The control room for every ride, driver and rupee.</p>
+                    <p className="mt-4 text-md text-nav-fg">Live rides, driver approvals, safety alerts and wallets in one place.</p>
                 </div>
                 <span aria-hidden="true" />
                 <div aria-hidden="true" className="checker absolute inset-x-0 bottom-0 h-7" />
             </aside>
 
-            <main className="flex flex-col justify-center px-5 py-10 sm:px-10">
-                <div className="mx-auto w-full max-w-[23.75rem]">
+            <main className="flex flex-col justify-center px-4 py-10 sm:px-10">
+                <div className="card mx-auto w-full max-w-md p-6 sm:p-8">
                     <p className="mb-10 flex items-center gap-2.5 text-lg font-semibold text-fg lg:hidden">
                         <BrandMark size={36} /> FirstCabs <span className="text-sm font-normal text-fg-3">Admin</span>
                     </p>
@@ -88,27 +88,27 @@ export default function Login() {
                     </p>
 
                     {lockedOut ? (
-                        <Banner tone="danger" className="mb-5">
+                        <Banner tone="danger" className="mb-6">
                             Too many failed attempts for this address. Try again in {wait} {wait === 1 ? 'minute' : 'minutes'}.
                         </Banner>
                     ) : error && (
-                        <Banner tone="danger" className="mb-5">
+                        <Banner tone="danger" className="mb-6">
                             {error}
                             {errorCode && signingIn && <span className="mt-1 block font-mono text-xs text-fg-3">{errorCode}</span>}
                         </Banner>
                     )}
                     {signingIn && lock.remaining < MAX_ATTEMPTS && lock.remaining > 0 && (
-                        <p className="mb-5 text-sm text-warn">
+                        <p className="mb-6 text-sm text-warn">
                             {lock.remaining} {lock.remaining === 1 ? 'attempt' : 'attempts'} left before this address is locked out.
                         </p>
                     )}
 
-                    <form onSubmit={signingIn ? handleLogin : handleReset} className="flex flex-col gap-5">
+                    <form onSubmit={signingIn ? handleLogin : handleReset} className="flex flex-col gap-6">
                         <Field label="Email address" htmlFor="login-email">
                             <div className="relative">
                                 <Mail className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
                                 <input
-                                    id="login-email" type="email" autoComplete="username" className="field h-11 pl-10"
+                                    id="login-email" type="email" autoComplete="username" className="field h-12 pl-10"
                                     placeholder="you@firstcabs.com" value={email}
                                     onChange={(e) => setEmail(e.target.value)} required
                                 />
@@ -120,7 +120,7 @@ export default function Login() {
                                 <div className="relative">
                                     <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
                                     <input
-                                        id="login-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="field h-11 px-10"
+                                        id="login-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="field h-12 px-10"
                                         value={password} onChange={(e) => setPassword(e.target.value)} required
                                     />
                                     <button

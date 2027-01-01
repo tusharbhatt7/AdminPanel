@@ -142,7 +142,7 @@ function Palette({ onClose }) {
             <div className="scrim" onClick={onClose} />
             <div
                 ref={ref} role="dialog" aria-modal="true" aria-label="Jump to a page or a record" tabIndex={-1}
-                className="dialog relative flex max-h-[80dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop outline-none"
+                className="dialog relative flex max-h-[80dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-(--c-menu) text-fg shadow-pop backdrop-blur-xl backdrop-saturate-150 outline-none"
             >
                 <div className="flex shrink-0 items-center gap-3 border-b border-line px-4">
                     <Search className="size-[1.125rem] shrink-0 text-fg-3" aria-hidden="true" />

@@ -205,7 +205,7 @@ export default function ActiveRides() {
     const loading = rides === null;
 
     return (
-        <div className={`flex flex-col gap-5 ${fullscreen ? 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-4 sm:p-6' : ''}`}>
+        <div className={`flex flex-col gap-6 ${fullscreen ? 'canvas fixed inset-0 z-40 overflow-x-hidden overflow-y-auto p-4 sm:p-6' : ''}`}>
             <PageHeader
                 title="Active rides" live={!loading && !ridesError}
                 actions={(
@@ -259,7 +259,7 @@ export default function ActiveRides() {
 
             {/* Side by side when there is room. Otherwise the ride replaces the
                 queue, with a way back, so it is not somewhere below it. */}
-            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
                 <ActiveRideList
                     entries={entries}
                     loading={loading}

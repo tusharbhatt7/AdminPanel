@@ -38,7 +38,7 @@ const Spinner = () => <PageSpinner className="min-h-dvh bg-canvas" />;
 
 // Toasts follow the theme, and stay long enough to read when something failed.
 const TOAST_OPTIONS = {
-  className: '!max-w-sm !rounded-xl !border !border-line !bg-surface !text-sm !text-fg !shadow-pop',
+  className: '!max-w-sm !rounded-2xl !border !border-line !bg-surface !text-sm !text-fg !shadow-pop',
   success: { iconTheme: { primary: 'var(--c-ok)', secondary: 'var(--c-surface)' } },
   error: { duration: 6000, iconTheme: { primary: 'var(--c-danger)', secondary: 'var(--c-surface)' } },
 };

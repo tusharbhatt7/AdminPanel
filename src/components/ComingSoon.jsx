@@ -5,7 +5,7 @@ import { Empty, PageHeader } from './ui';
 
 export default function ComingSoon({ title, description }) {
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title={title} />
             <section className="card">
                 <Empty

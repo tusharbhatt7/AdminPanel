@@ -17,7 +17,7 @@ export default function RidesOverviewChart({ days, period, loading = false }) {
     const all = totals.reduce((sum, s) => sum + s.total, 0);
 
     return (
-        <section className="card p-5 pt-4">
+        <section className="card p-4 sm:p-6">
             <header className="flex items-center justify-between gap-3">
                 <h2 className="card-title">Rides overview</h2>
                 <span className="label">{period}</span>

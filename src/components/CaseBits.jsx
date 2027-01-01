@@ -14,8 +14,8 @@ import { shortRideId } from '../lib/activeRides';
  * them, so the case replaces the list and offers a way back.
  */
 export const CaseColumns = ({ list, showCase, onBack, backLabel, children }) => (
-    <div className="grid items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className={`flex flex-col gap-2.5 lg:sticky lg:top-0 lg:-m-1 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:p-1 ${showCase ? 'max-lg:hidden' : ''}`}>
+    <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className={`flex flex-col gap-2 lg:sticky lg:top-0 lg:-m-1 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:p-1 ${showCase ? 'max-lg:hidden' : ''}`}>
             {list}
         </div>
         <div className={`min-w-0 ${showCase ? '' : 'max-lg:hidden'}`}>
@@ -29,7 +29,7 @@ export const CaseColumns = ({ list, showCase, onBack, backLabel, children }) => 
 export const CaseItem = ({ selected, alarm = false, onSelect, children }) => (
     <button
         type="button" aria-pressed={selected} onClick={onSelect}
-        className={`card block w-full p-3.5 text-left transition-colors duration-150 ${
+        className={`card block w-full p-4 text-left transition-colors duration-150 ${
             selected ? (alarm ? 'lg:border-danger lg:ring-1 lg:ring-danger' : 'lg:border-fg lg:ring-1 lg:ring-fg') : 'hover:border-line-strong'
         }`}
     >

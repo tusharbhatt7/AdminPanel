@@ -39,7 +39,7 @@ export function SearchField({ value, onChange, placeholder, label = placeholder,
 
 /** A setting that is on or off. */
 export const Switch = ({ checked, onChange, disabled = false, children, className = '' }) => (
-    <label className={`inline-flex min-h-9 items-center gap-2.5 text-sm text-fg select-none ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${className}`}>
+    <label className={`inline-flex min-h-9 items-center gap-2 text-sm text-fg select-none ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${className}`}>
         <input
             type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled}
             onChange={(e) => onChange(e.target.checked)}
