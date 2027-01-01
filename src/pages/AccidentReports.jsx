@@ -22,7 +22,7 @@ export default function AccidentReports() {
     const { selected, select, chosen, unchoose } = useSelection('report', rows);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Accident reports">Filed by riders and drivers. Open reports come first.</PageHeader>
             {error && <LoadError what="Some reports" error={error} />}
             {loading ? <SkeletonCards /> : !rows.length ? (

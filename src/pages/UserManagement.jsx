@@ -174,7 +174,7 @@ export default function UserManagement() {
     const closeInvite = creating ? undefined : () => setShowInvite(false);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title="Users and roles"
                 actions={<button type="button" onClick={() => setShowInvite(true)} className="btn btn-primary"><UserPlus /> Add user</button>}
@@ -185,7 +185,7 @@ export default function UserManagement() {
             {loadError && <LoadError error={loadError} what="Users" />}
 
             <section className="card overflow-hidden">
-                <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                     <SearchField value={search} onChange={setSearch} placeholder="Search name, email or role" className="w-full md:max-w-xs" />
                     {users && (
                         <p className="ml-auto text-sm text-fg-2 max-md:w-full">
@@ -198,7 +198,7 @@ export default function UserManagement() {
                     empty={<Empty icon={UserCog} title="No users found">{q && 'Try a different search.'}</Empty>}
                     card={(u) => (
                         <div className="flex items-start gap-2">
-                            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                            <div className="flex min-w-0 flex-1 flex-col gap-2">
                                 <Person user={u} isMe={u.uid === me?.uid} />
                                 <p className="flex flex-wrap gap-2"><RolePill role={u.role} /><StatusPill user={u} /></p>
                             </div>

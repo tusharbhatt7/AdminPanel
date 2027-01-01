@@ -83,7 +83,7 @@ export default function DriverWallets() {
     );
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title="Driver wallets"
                 actions={drivers && !error && (
@@ -280,7 +280,7 @@ const ReviewCard = ({ ride, driver }) => (
                 // Only shown when it differs: on a mismatch the gap is the whole point.
                 const expected = typeof entry.expectedPaise === 'number' && entry.expectedPaise !== entry.amountPaise;
                 return (
-                    <li key={entry.leg} className="grid gap-x-6 gap-y-2 px-4 py-3.5 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto]">
+                    <li key={entry.leg} className="grid gap-x-6 gap-y-2 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto]">
                         <div className="min-w-0">
                             <p className="flex flex-wrap gap-2">
                                 <span className={`pill pill-${meta.tone}`}>{meta.label}</span>

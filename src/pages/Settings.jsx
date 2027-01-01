@@ -15,7 +15,7 @@ export default function Settings() {
     const [params, setParams] = useSearchParams();
     const tab = params.get('tab') === 'support' ? 'support' : 'money';
     return (
-        <div className="flex max-w-5xl flex-col gap-5">
+        <div className="flex flex-col gap-6 [&>:not(.hero)]:max-w-5xl">
             <PageHeader title="Settings">Rules and contact details the rider and driver apps read.</PageHeader>
             <Tabs
                 label="Settings" value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })}
@@ -72,13 +72,13 @@ const Section = ({ title, text, children }) => (
             <h2 className="card-title">{title}</h2>
             {text && <p className="mt-1 text-sm text-fg-2">{text}</p>}
         </div>
-        <div className="flex min-w-0 flex-col gap-5">{children}</div>
+        <div className="flex min-w-0 flex-col gap-6">{children}</div>
     </section>
 );
 
 /** Ends the form. With unsaved changes it also stays in reach at the bottom of the screen (-10 undoes the page's padding). */
 const SaveBar = ({ busy, dirty, valid, onReset }) => (
-    <div className={`-mt-px flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-line bg-surface px-4 py-3 sm:px-6 ${dirty ? 'sticky -bottom-10 z-10' : ''}`}>
+    <div className={`-mt-px flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t border-line bg-surface px-4 py-3 sm:px-6 ${dirty ? 'sticky -bottom-10 z-10' : ''}`}>
         <p role="status" className="mr-auto text-sm text-fg-2 max-sm:w-full">
             {!dirty ? 'No unsaved changes' : valid ? 'You have unsaved changes' : 'Check the fields marked in red'}
         </p>

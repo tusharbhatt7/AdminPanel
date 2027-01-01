@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -7,8 +8,9 @@ import {
     UserCog, ScrollText, Radio, Wallet, Siren, CarFront, Ban, BatteryLow, ChevronRight,
 } from 'lucide-react';
 import BrandMark from './Brand';
+import { Avatar } from './ui';
 import { logout } from '../services/authService';
-import { PERMISSIONS } from '../lib/roles';
+import { PERMISSIONS, ROLE_LABELS } from '../lib/roles';
 import { useOverlay } from '../lib/useOverlay';
 
 // Grouped, because seventeen flat items is a list to read rather than a place
@@ -70,15 +72,15 @@ const NAV_GROUPS = [
 ];
 
 const BADGE = {
-    quiet: 'bg-[#2b303b] text-[#dfe3ea]',
+    quiet: 'bg-white/10 text-white',
     warn: 'bg-[#3b2f0c] text-[#f8c945]',
     danger: 'bg-alarm text-white',
 };
 const BADGE_DOT = { quiet: 'bg-nav-fg-3', warn: 'bg-brand', danger: 'bg-alarm' };
 
-const ROW = 'group relative flex w-full items-center rounded-lg text-sm font-medium transition-colors duration-100 pointer-coarse:min-h-11';
+const ROW = 'group relative flex w-full items-center rounded-[0.625rem] text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11';
 
-function NavItem({ item, count, muted, collapsed, onNavigate }) {
+function NavItem({ item, count, muted, collapsed, onNavigate, tip }) {
     const Icon = item.icon;
     // Zero is not shown: an empty queue should read as nothing to do, not as a
     // count.
@@ -89,9 +91,9 @@ function NavItem({ item, count, muted, collapsed, onNavigate }) {
         <NavLink
             to={item.path} onClick={onNavigate}
             aria-label={badge ? `${item.name}, ${badge}` : item.name}
-            title={collapsed ? item.name : undefined}
+            {...(collapsed ? tip(badge ? `${item.name}, ${badge}` : item.name) : null)}
             className={({ isActive }) => `${ROW} ${collapsed ? 'h-10 justify-center' : 'h-8 gap-3 px-2.5'} ${
-                isActive ? 'bg-nav-2 text-white' : `${muted ? 'text-nav-fg-3' : 'text-nav-fg'} hover:bg-nav-hover hover:text-white`
+                isActive ? 'text-white' : `${muted ? 'text-nav-fg-3' : 'text-nav-fg'} hover:bg-nav-hover hover:text-white`
             }`}
         >
             {({ isActive }) => (
@@ -99,7 +101,7 @@ function NavItem({ item, count, muted, collapsed, onNavigate }) {
                     <Icon className={`size-[1.0625rem] shrink-0 ${isActive ? 'text-brand' : 'text-nav-fg-3 group-hover:text-nav-fg'}`} strokeWidth={1.75} />
                     {!collapsed && <span className="truncate">{item.name}</span>}
                     {badge && (collapsed
-                        ? <span className={`absolute top-1.5 right-2.5 size-2 rounded-full ring-2 ring-nav ${BADGE_DOT[tone]}`} />
+                        ? <span className={`absolute top-1.5 right-2.5 size-2 rounded-full ring-2 ring-[#15181f] ${BADGE_DOT[tone]}`} />
                         : (
                             <span className={`ml-auto min-w-5 rounded-full px-1.5 text-center text-2xs leading-5 font-semibold tabular-nums ${BADGE[tone]}`}>
                                 {badge}
@@ -111,10 +113,44 @@ function NavItem({ item, count, muted, collapsed, onNavigate }) {
     );
 }
 
-function Rail({ can, actor, worklist = {}, collapsed = false, onNavigate, onClose }) {
+/**
+ * The name of an icon, beside the narrow rail. Drawn over the page, because
+ * the list it belongs to scrolls and would cut it off.
+ */
+function useTip() {
+    const [at, setAt] = useState(null);
+    const hide = () => setAt(null);
+    const tip = (text) => {
+        const show = (event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            setAt({ text, top: box.top + box.height / 2, left: box.right + 16 });
+        };
+        return { onMouseEnter: show, onFocus: show, onMouseLeave: hide, onBlur: hide, onMouseDown: hide };
+    };
+    const bubble = at && createPortal(
+        <span aria-hidden="true" className="rail-tip" style={{ top: at.top, left: at.left }}>{at.text}</span>, document.body,
+    );
+    return [tip, bubble, hide];
+}
+
+function Rail({ can, actor, profile, currentUser, role, worklist = {}, collapsed = false, onNavigate, onClose }) {
     const { pathname } = useLocation();
     const [unfolded, setUnfolded] = useState(false);
     const navRef = useRef(null);
+    const markRef = useRef(null);
+    const [tip, bubble, hideTip] = useTip();
+    const name = profile?.name || currentUser?.email?.split('@')[0] || 'Admin';
+
+    // One highlight for the whole list, moved to the current page. Measured
+    // after every render: groups fold, and the rail changes width.
+    useLayoutEffect(() => {
+        const mark = markRef.current;
+        const current = navRef.current?.querySelector('[aria-current="page"]');
+        mark.style.opacity = current ? 1 : 0;
+        if (!current) return;
+        mark.style.height = `${current.offsetHeight}px`;
+        mark.style.transform = `translateY(${current.offsetTop}px)`;
+    });
 
     // On a short screen the list scrolls, and the page being shown may be below the fold.
     useEffect(() => {
@@ -142,8 +178,8 @@ function Rail({ can, actor, worklist = {}, collapsed = false, onNavigate, onClos
 
     return (
         // The rail is dark in both themes, so its focus ring is always yellow.
-        <div className="flex h-full flex-col bg-nav text-nav-fg" style={{ '--c-ring': 'var(--c-brand)', '--c-line-strong': 'var(--c-nav-2)' }}>
-            <div className={`flex h-[3.75rem] shrink-0 items-center ${collapsed ? 'justify-center' : 'gap-2.5 pr-3 pl-5'}`}>
+        <div className="rail dark" style={{ '--c-ring': 'var(--c-brand)', '--c-line-strong': 'var(--c-nav-2)' }}>
+            <div className={`flex h-16 shrink-0 items-center ${collapsed ? 'justify-center' : 'gap-3 pr-2 pl-4'}`}>
                 <BrandMark size={32} />
                 {!collapsed && (
                     <p className="flex items-baseline gap-2 text-md font-semibold text-white">
@@ -159,9 +195,11 @@ function Rail({ can, actor, worklist = {}, collapsed = false, onNavigate, onClos
 
             <nav
                 ref={navRef} aria-label="Main"
-                className={`flex flex-1 scroll-pb-8 flex-col overflow-y-auto overscroll-contain px-3 pt-1 pb-6 ${collapsed ? 'gap-2' : 'gap-3.5'}
+                onScroll={collapsed ? hideTip : undefined}
+                className={`relative flex flex-1 scroll-pb-8 flex-col overflow-y-auto overscroll-contain px-2 pt-2 pb-6 ${collapsed ? 'gap-2' : 'gap-4'}
                     [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]`}
             >
+                <span ref={markRef} aria-hidden="true" className="rail-mark" />
                 {groups.map((group) => {
                     // Folded, unless one of its own pages is the one on screen.
                     const open = !group.folded || unfolded || group.items.some((item) => pathname.startsWith(item.path));
@@ -177,12 +215,12 @@ function Rail({ can, actor, worklist = {}, collapsed = false, onNavigate, onClos
                                     <ChevronRight className={`size-3.5 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
                                 </button>
                             ) : (
-                                <p className="px-2.5 pb-1 text-xs text-nav-fg-3">{group.title}</p>
+                                <p className="px-2.5 pb-1 text-xs font-medium text-nav-fg-3">{group.title}</p>
                             ))}
                             {open && group.items.map((item) => (
                                 <NavItem
                                     key={item.path} item={item} count={item.badge ? worklist[item.badge] : null}
-                                    muted={group.folded} collapsed={collapsed} onNavigate={onNavigate}
+                                    muted={group.folded} collapsed={collapsed} onNavigate={onNavigate} tip={tip}
                                 />
                             ))}
                         </div>
@@ -190,15 +228,25 @@ function Rail({ can, actor, worklist = {}, collapsed = false, onNavigate, onClos
                 })}
             </nav>
 
-            <div className="shrink-0 border-t border-nav-line p-3">
+            <div className={`flex shrink-0 items-center border-t border-white/8 p-2 ${collapsed ? 'flex-col gap-1' : 'gap-3 pl-3'}`}>
+                <span className="contents" {...(collapsed ? null : { title: currentUser?.email })}>
+                    <Avatar name={name} size={32} className="bg-brand-soft text-brand-ink" />
+                    {!collapsed && (
+                        <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-white">{name}</span>
+                            <span className="block truncate text-xs text-nav-fg-3">{ROLE_LABELS[role] || 'No role'}</span>
+                        </span>
+                    )}
+                </span>
                 <button
-                    type="button" onClick={handleLogout} title={collapsed ? 'Sign out' : undefined} aria-label="Sign out"
-                    className={`${ROW} text-nav-fg hover:bg-nav-hover hover:text-white ${collapsed ? 'h-10 justify-center' : 'h-9 gap-3 px-2.5'}`}
+                    type="button" onClick={handleLogout} aria-label="Sign out"
+                    {...(collapsed ? tip('Sign out') : { title: 'Sign out' })}
+                    className="grid size-10 shrink-0 place-items-center rounded-[0.625rem] text-nav-fg-3 transition-colors duration-150 hover:bg-white/10 hover:text-white pointer-coarse:size-11"
                 >
-                    <LogOut className="size-[1.0625rem] shrink-0 text-nav-fg-3" strokeWidth={1.75} />
-                    {!collapsed && 'Sign out'}
+                    <LogOut className="size-[1.0625rem]" strokeWidth={1.75} />
                 </button>
             </div>
+            {collapsed && bubble}
         </div>
     );
 }
@@ -206,7 +254,7 @@ function Rail({ can, actor, worklist = {}, collapsed = false, onNavigate, onClos
 /** The rail beside the page. Narrow, it keeps the icons and drops the words. */
 export default function Sidebar({ collapsed, ...props }) {
     return (
-        <aside className={`h-full shrink-0 ${collapsed ? 'w-[4.25rem]' : 'w-61'}`}>
+        <aside className={`h-full shrink-0 overflow-hidden bg-nav p-2 transition-[width] duration-200 ease-out ${collapsed ? 'w-20' : 'w-68'}`}>
             <Rail {...props} collapsed={collapsed} />
         </aside>
     );
@@ -218,7 +266,7 @@ export function MobileNav({ onClose, ...props }) {
     return (
         <div className="fixed inset-0 z-40">
             <div className="scrim" onClick={onClose} />
-            <aside ref={ref} role="dialog" aria-modal="true" aria-label="Navigation" tabIndex={-1} className="dialog absolute inset-y-0 left-0 w-[17.5rem] max-w-[85vw] shadow-pop outline-none">
+            <aside ref={ref} role="dialog" aria-modal="true" aria-label="Navigation" tabIndex={-1} className="dialog absolute inset-y-2 left-2 w-[17.5rem] max-w-[85vw] shadow-pop outline-none">
                 <Rail {...props} onNavigate={onClose} onClose={onClose} />
             </aside>
         </div>

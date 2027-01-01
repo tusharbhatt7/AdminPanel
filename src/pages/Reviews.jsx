@@ -62,7 +62,7 @@ export default function Reviews() {
     const low = state.rows.filter((r) => r.rating <= 2).length;
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Reviews">Post-ride ratings and issue reports.</PageHeader>
 
             {state.status === 'error' ? <LoadError error={state.error} what="Reviews" /> : (
@@ -75,7 +75,7 @@ export default function Reviews() {
                     </StatGrid>
 
                     <section className="card overflow-hidden">
-                        <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                             <select aria-label="Show" value={maxRating} onChange={(e) => setMaxRating(Number(e.target.value))} className="field w-auto max-sm:w-full">
                                 <option value={0}>All reviews</option>
                                 <option value={2}>2 stars and below</option>

@@ -163,7 +163,7 @@ export default function RideManagement() {
     const indexUrl = feed.error?.message?.match(/https:\/\/console\.firebase\.google\.com\S+/)?.[0];
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title={partyField ? 'Ride history' : 'All rides'} live={!!preset.live && !partyField && !loading && feed.status === 'ok'}
                 actions={presetKey !== 'all' && <Link to="/dashboard" className="btn btn-ghost">Back to dashboard</Link>}
@@ -219,7 +219,7 @@ export default function RideManagement() {
                 </div>
             ) : (
                 <section className="card overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                         <SearchField
                             value={search} placeholder="Search route, driver, vehicle or ride ID" className="w-full md:max-w-sm"
                             onChange={(value) => { setSearch(value); setParam('q', value.trim()); }}

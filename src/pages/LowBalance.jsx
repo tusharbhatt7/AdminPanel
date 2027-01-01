@@ -13,7 +13,7 @@ import { listenLowBalance, listenResolvedLowBalance } from '../services/settings
 export default function LowBalance() {
     const [tab, setTab] = useState('low');
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Low balance">Drivers whose wallet is below the threshold. A recharge clears them automatically.</PageHeader>
             <Tabs label="Alerts" value={tab} onChange={setTab} tabs={[{ key: 'low', label: 'Low now' }, { key: 'resolved', label: 'Recharged' }]} />
             <AlertList key={tab} low={tab === 'low'} />

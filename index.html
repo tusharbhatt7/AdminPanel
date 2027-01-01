@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#0c0e13" />
     <title>FirstCabs Admin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,7 +19,6 @@
         try {
           if (localStorage.getItem('fc-theme') !== 'dark') return;
           document.documentElement.classList.replace('light', 'dark');
-          document.querySelector('meta[name="theme-color"]').content = '#16191f';
         } catch (e) {}
       })();
     </script>

@@ -38,7 +38,7 @@ export default function CancelRequests() {
     useEffect(() => listenPendingCancelRequests(setRows, setError), []);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Cancel requests">Drivers asking to cancel mid-trip. They are still on the trip and were told the team will call.</PageHeader>
             {error ? <LoadError what="Cancel requests" error={error} />
                 : !rows ? <SkeletonCards className="h-48" />
@@ -113,7 +113,7 @@ function RequestCard({ request, now }) {
                     <Fact label="Service" value={vehicleLabel(request.serviceType)} />
                     <Fact label="Trip stage when sent" value={request.rideStatus ? statusLabel(request.rideStatus) : null} />
                 </dl>
-                <div className="flex flex-wrap gap-2.5 max-sm:flex-col">
+                <div className="flex flex-wrap gap-2 max-sm:flex-col">
                     <CallButton who="driver" phone={driverPhone} loading={!people} />
                     <CallButton who="customer" phone={customerPhone} loading={!people} />
                 </div>

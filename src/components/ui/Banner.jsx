@@ -10,7 +10,7 @@ export default function Banner({ tone = 'info', title, children, action = null, 
     return (
         <div
             role={tone === 'danger' ? 'alert' : 'status'}
-            className={`flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl px-4 py-3 text-sm ${toneBgSoft(tone)} ${className}`}
+            className={`flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl px-4 py-3 text-sm ${toneBgSoft(tone)} ${className}`}
         >
             <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
                 <Icon className={`mt-px size-[1.125rem] shrink-0 ${toneText(tone)}`} aria-hidden="true" />

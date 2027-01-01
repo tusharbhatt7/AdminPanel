@@ -77,13 +77,13 @@ export default function DailyChart({ days, series, label, format, axisFormat = f
                             return (
                                 <div
                                     key={day.date.toISOString()} onPointerEnter={() => setActive(i)} onClick={() => setActive(i)}
-                                    className={`flex min-w-0 flex-1 items-end justify-center ${i === at ? 'bg-fg/[0.06]' : ''}`}
+                                    className={`flex min-w-0 flex-1 items-end justify-center rounded-t-md transition-opacity duration-150 ${i === at ? 'bg-fg/[0.06]' : at !== null ? 'opacity-45' : ''}`}
                                 >
                                     {total > 0 && (
                                         // Reversed so the first series sits on the baseline. The gap shows
                                         // the card behind it, which keeps touching colours apart.
                                         <div
-                                            className="flex w-[64%] max-w-6 flex-col-reverse gap-0.5 overflow-hidden rounded-t-[3px] bg-surface"
+                                            className="flex w-[64%] max-w-6 flex-col-reverse gap-0.5 overflow-hidden rounded-t bg-surface"
                                             style={{ height: `max(${(total / top) * 100}%, 3px)` }}
                                         >
                                             {series.filter((s) => day[s.key] > 0).map((s) => (

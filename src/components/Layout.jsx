@@ -56,10 +56,10 @@ function Shell() {
         try { localStorage.setItem(RAIL_KEY, next); } catch { /* lasts for this visit */ }
     };
 
-    const nav = { can, actor, worklist: { ...worklist, activeSos: sosAlerts.length } };
+    const nav = { can, actor, profile, currentUser, role, worklist: { ...worklist, activeSos: sosAlerts.length } };
 
     return (
-        <div className="flex h-dvh overflow-hidden bg-canvas">
+        <div className="canvas flex h-dvh overflow-hidden">
             <a href="#main" className="btn btn-primary fixed top-2 left-2 z-[70] -translate-y-20 focus:translate-y-0">Skip to content</a>
             <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
@@ -78,9 +78,12 @@ function Shell() {
                     actor={actor}
                     pendingDrivers={pendingDrivers}
                 />
-                <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 overflow-y-auto px-4 pt-5 pb-10 outline-none sm:px-6 lg:px-7 lg:pt-6">
-                    <div className="mx-auto w-full max-w-[100rem]">
-                        <Outlet context={{ period, setPeriod, currentUser, profile, role, actor, pendingDrivers }} />
+                <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 overflow-y-auto pt-4 pb-10 outline-none lg:pt-6">
+                    {/* Clipped sideways, because the head of a page is drawn out to both edges. */}
+                    <div className="overflow-x-clip px-4 sm:px-6 lg:px-8">
+                        <div className="mx-auto w-full max-w-[100rem]">
+                            <Outlet context={{ period, setPeriod, currentUser, profile, role, actor, pendingDrivers }} />
+                        </div>
                     </div>
                 </main>
             </div>

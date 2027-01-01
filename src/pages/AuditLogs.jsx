@@ -107,7 +107,7 @@ export default function AuditLogs() {
     const denied = state.error?.code === 'permission-denied';
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Audit log">Who did what, and when. Entries cannot be edited or deleted by anyone, including superusers.</PageHeader>
 
             {state.status === 'error' && (
@@ -126,7 +126,7 @@ export default function AuditLogs() {
             )}
 
             <section className="card overflow-hidden">
-                <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3 sm:px-4">
+                <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
                     <SearchField value={search} onChange={setSearch} placeholder="Search person, target or details" className="w-full md:max-w-xs" />
                     <select
                         value={actionFilter} onChange={(e) => setActionFilter(e.target.value)}
@@ -147,7 +147,7 @@ export default function AuditLogs() {
                         label="Audit log" columns={COLUMNS} rows={rows} loading={state.status === 'loading'} minWidth="44rem"
                         empty={<Empty icon={Lock} title={search || actionFilter ? 'Nothing matches this filter' : 'No activity recorded yet'} />}
                         card={(l) => (
-                            <div className="flex flex-col gap-2.5 text-sm">
+                            <div className="flex flex-col gap-2 text-sm">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0"><Actor log={l} /></div>
                                     <p className="shrink-0 text-xs text-fg-3">{formatDateTime(l.at)}</p>

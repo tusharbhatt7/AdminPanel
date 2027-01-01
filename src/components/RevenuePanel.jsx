@@ -18,7 +18,7 @@ export default function RevenuePanel({ days, change, period, loading = false }) 
     const earning = (days ?? []).filter((d) => d.revenue > 0).length;
 
     return (
-        <section className="card p-5 pt-4">
+        <section className="card p-4 sm:p-6">
             <header className="flex items-center justify-between gap-3">
                 <h2 className="card-title">Revenue overview</h2>
                 <span className="label">{period}</span>
@@ -27,7 +27,7 @@ export default function RevenuePanel({ days, change, period, loading = false }) 
             {loading ? <div className="skeleton mt-4 h-64" /> : (
                 <>
                     <div className="mt-1 mb-6 flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                        <p className="flex items-baseline gap-2.5 text-2xl font-semibold text-fg">
+                        <p className="flex items-baseline gap-2 text-2xl font-semibold text-fg">
                             {money(total)}
                             <Delta change={change} />
                         </p>

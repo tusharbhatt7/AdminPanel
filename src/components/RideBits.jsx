@@ -27,7 +27,7 @@ export function RideTimeline({ ride }) {
                 const cancelled = step.tone === 'danger';
                 const Icon = cancelled ? X : Check;
                 return (
-                    <li key={step.key} className="flex items-center gap-2.5 text-sm">
+                    <li key={step.key} className="flex items-center gap-2 text-sm">
                         <span
                             aria-hidden="true"
                             className={`grid size-[1.125rem] shrink-0 place-items-center rounded-full ${

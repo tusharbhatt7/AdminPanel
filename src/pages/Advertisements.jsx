@@ -168,7 +168,7 @@ export default function Advertisements() {
     const closeUpload = uploading ? undefined : () => setShowUploadModal(false);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader title="Advertisements" actions={upload}>In-app promotional banners and videos served to riders.</PageHeader>
 
             {loadError ? <LoadError error={loadError} what="Advertisements" /> : (

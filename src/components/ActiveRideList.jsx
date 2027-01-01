@@ -56,7 +56,7 @@ export default function ActiveRideList({ entries, loading, selectedId, onSelect,
 
     return (
         <section className={`card flex flex-col overflow-hidden xl:sticky xl:top-0 xl:max-h-[calc(100dvh-7rem)] ${className}`}>
-            <div className="flex flex-col gap-2.5 p-4 pb-1">
+            <div className="flex flex-col gap-2 p-4 pb-1">
                 <SearchField value={search} onChange={setSearch} placeholder="Search ride, customer or driver" className="w-full" />
                 <div className="flex items-center justify-between gap-2">
                     <select value={vehicle} onChange={(e) => setVehicle(e.target.value)} aria-label="Vehicle type" className="field w-auto">

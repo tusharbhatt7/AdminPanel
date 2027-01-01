@@ -25,9 +25,9 @@ export function Drawer({ title, header, tabs = null, footer = null, size = 'md',
             <div className="scrim" onClick={onClose} />
             <aside
                 ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-                className={`drawer absolute inset-y-0 right-0 flex w-full flex-col bg-canvas shadow-pop outline-none ${DRAWER_WIDTH[size]}`}
+                className={`drawer absolute inset-y-0 right-0 flex w-full flex-col overflow-hidden bg-canvas shadow-pop outline-none sm:inset-y-2 sm:right-2 sm:rounded-2xl ${DRAWER_WIDTH[size]}`}
             >
-                <header className={`shrink-0 bg-surface px-4 pt-4 sm:px-6 sm:pt-5 ${tabs ? '' : 'border-b border-line pb-4'}`}>
+                <header className={`frame streets dark shrink-0 px-4 pt-4 sm:px-6 sm:pt-5 ${tabs ? '' : 'pb-4 sm:pb-6'}`}>
                     <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">{header ?? <h2 className="text-lg font-semibold text-fg">{title}</h2>}</div>
                         <CloseButton onClose={onClose} />
@@ -67,12 +67,12 @@ export function Dialog({ title, description, onClose, onSubmit, footer, size = '
                 aria-labelledby={`${id}-title`} aria-describedby={description ? `${id}-text` : undefined}
                 className={`dialog relative my-auto w-full rounded-2xl border border-line bg-surface shadow-pop outline-none max-sm:mb-0 ${DIALOG_WIDTH[size]}`}
             >
-                <div className="px-5 pt-5">
+                <div className="px-4 sm:px-6 pt-6">
                     <h2 id={`${id}-title`} className="text-lg font-semibold text-balance text-fg">{title}</h2>
                     {description && <div id={`${id}-text`} className="mt-1 text-fg-2 [&_strong]:font-semibold [&_strong]:text-fg">{description}</div>}
                 </div>
-                {children && <div className="flex flex-col gap-4 px-5 pt-4">{children}</div>}
-                <div className="flex flex-wrap justify-end gap-2 p-5 max-sm:[&>.btn]:flex-1">{footer}</div>
+                {children && <div className="flex flex-col gap-4 px-4 sm:px-6 pt-4">{children}</div>}
+                <div className="flex flex-wrap justify-end gap-2 p-4 sm:p-6 max-sm:[&>.btn]:flex-1">{footer}</div>
             </Panel>
         </div>,
         document.body,

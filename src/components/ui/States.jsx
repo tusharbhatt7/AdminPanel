@@ -28,7 +28,7 @@ export const PageSpinner = ({ className = 'min-h-[50vh]' }) => (
 );
 
 export const SkeletonCards = ({ rows = 3, className = 'h-20' }) => (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-2.5">
+    <div role="status" aria-label="Loading" className="flex flex-col gap-2">
         {Array.from({ length: rows }).map((_, i) => <div key={i} className={`skeleton rounded-xl ${className}`} />)}
     </div>
 );

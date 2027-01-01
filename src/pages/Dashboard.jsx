@@ -66,7 +66,7 @@ export default function Dashboard() {
     const kpi = { loading: loading || !model };
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <PageHeader
                 title={`Welcome back, ${name}`} tab="Dashboard"
                 actions={(
@@ -79,10 +79,33 @@ export default function Dashboard() {
                         </button>
                     </>
                 )}
+                summary={(
+                    <div className="flex flex-col gap-6">
+                        <div className="grid items-end gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                            <KpiCard {...kpi} look="headline" label="Ride revenue" kpi={k.revenue} format={money} />
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 max-sm:[&>:last-child]:col-span-2">
+                                <KpiCard {...kpi} look="glass" label="Active rides" kpi={k.activeRides} to="/rides?status=active" note="on the road now" />
+                                <KpiCard {...kpi} look="glass" label="Online drivers" kpi={k.onlineDrivers} to="/drivers?preset=online" note={`of ${(k.totalDrivers?.value ?? 0).toLocaleString('en-IN')} drivers`} />
+                                <KpiCard {...kpi} look="glass" label="Total rides" kpi={k.totalRides} to="/rides" />
+                            </div>
+                        </div>
+                        <ActionRequired actions={model?.actions ?? []} loading={kpi.loading} />
+                    </div>
+                )}
             >
                 {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                 {loaded && `, updated at ${loaded.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`}
             </PageHeader>
+
+            <StatGrid>
+                <KpiCard {...kpi} label="Completed rides" kpi={k.completedRides} to="/rides?status=completed" />
+                <KpiCard {...kpi} label="Cancelled rides" kpi={k.cancelledRides} to="/rides?status=cancelled" upIsGood={false} />
+                <KpiCard {...kpi} label="Total customers" kpi={k.totalCustomers} to="/customers" note="new sign-ups" />
+                <KpiCard {...kpi} label="Total drivers" kpi={k.totalDrivers} to="/drivers" note="new sign-ups" />
+            </StatGrid>
+            <p className="-mt-4 px-1 text-xs text-fg-3">
+                Totals cover all time. Arrows compare {period === 1 ? 'the last day with the day' : `the last ${period} days with the ${period} days`} before.
+            </p>
 
             {error && <LoadError error={error} what="The overview" />}
             {model?.unread.length > 0 && (
@@ -91,32 +114,14 @@ export default function Dashboard() {
                 </Banner>
             )}
 
-            <ActionRequired actions={model?.actions ?? []} loading={kpi.loading} />
-
-            <div>
-                <StatGrid>
-                    <KpiCard {...kpi} label="Total rides" kpi={k.totalRides} to="/rides" />
-                    <KpiCard {...kpi} label="Completed rides" kpi={k.completedRides} to="/rides?status=completed" />
-                    <KpiCard {...kpi} label="Cancelled rides" kpi={k.cancelledRides} to="/rides?status=cancelled" upIsGood={false} />
-                    <KpiCard {...kpi} label="Ride revenue" kpi={k.revenue} format={money} />
-                    <KpiCard {...kpi} label="Active rides" kpi={k.activeRides} to="/rides?status=active" note="on the road now" />
-                    <KpiCard {...kpi} label="Online drivers" kpi={k.onlineDrivers} to="/drivers?preset=online" note={`of ${(k.totalDrivers?.value ?? 0).toLocaleString('en-IN')} drivers`} />
-                    <KpiCard {...kpi} label="Total customers" kpi={k.totalCustomers} to="/customers" note="new sign-ups" />
-                    <KpiCard {...kpi} label="Total drivers" kpi={k.totalDrivers} to="/drivers" note="new sign-ups" />
-                </StatGrid>
-                <p className="mt-2 px-1 text-xs text-fg-3">
-                    Totals cover all time. Arrows compare {period === 1 ? 'the last day with the day' : `the last ${period} days with the ${period} days`} before.
-                </p>
-            </div>
-
-            <div className="grid gap-5 xl:grid-cols-2">
+            <div className="grid gap-6 xl:grid-cols-2">
                 <RidesOverviewChart days={model?.days} period={window} loading={kpi.loading} />
                 <RevenuePanel days={model?.days} period={window} change={k.revenue?.change} loading={kpi.loading} />
             </div>
 
-            <div className="grid gap-5 xl:grid-cols-[1.3fr_1fr]">
+            <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
                 <LiveRidesPanel rides={live ?? []} loading={live === null} />
-                <div className="flex min-w-0 flex-col gap-5">
+                <div className="flex min-w-0 flex-col gap-6">
                     <BreakdownPanel
                         title="Driver overview" viewAllTo="/drivers" loading={kpi.loading}
                         items={[
@@ -142,7 +147,7 @@ export default function Dashboard() {
                 </div>
             </div>
 
-            <div className="grid items-start gap-5 lg:grid-cols-2 xl:grid-cols-3">
+            <div className="grid items-start gap-6 lg:grid-cols-2 xl:grid-cols-3">
                 <RecentList
                     title="Recent rides" viewAllTo="/rides" loading={kpi.loading} rows={model?.recentRides ?? []}
                     empty="No rides recorded yet."
